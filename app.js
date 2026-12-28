@@ -128,6 +128,41 @@ function escapeHTML(value) {
 
 function createPost() {
   const text = postInput.value.trim();
+  const photoInput = document.getElementById("photoInput");
+  const photoPreview = document.getElementById("photoPreview");
+  const file = photoInput.files[0];
+
+  if (!text && !file) {
+    alert("Ajoute un texte ou une photo avant de publier.");
+    return;
+  }
+
+  if (file && !file.type.startsWith("image/")) {
+    alert("Choisis une image valide.");
+    return;
+  }
+
+  const imageURL = file ? URL.createObjectURL(file) : null;
+
+  posts.unshift({
+    id: Date.now(),
+    name: "Vous",
+    initials: "JD",
+    time: "À l'instant",
+    text,
+    image: imageURL,
+    likes: 0,
+    liked: false,
+    comments: 0
+  });
+
+  postInput.value = "";
+  photoInput.value = "";
+  photoPreview.innerHTML = "";
+
+  renderPosts();
+}
+  const text = postInput.value.trim();
 
   if (!text) {
     alert("Écris quelque chose avant de publier.");
@@ -149,7 +184,28 @@ function createPost() {
   renderPosts();
 }
 
-createPostBtn.addEventListener("click", createPost);
+createPostBtn.addEventListener("click", createPost);const photoInput = document.getElementById("photoInput");
+const photoPreview = document.getElementById("photoPreview");
+
+photoInput.addEventListener("change", () => {
+  const file = photoInput.files[0];
+
+  if (!file) return;
+
+  if (!file.type.startsWith("image/")) {
+    alert("Choisis une image valide.");
+    photoInput.value = "";
+    return;
+  }
+
+  photoPreview.innerHTML = `
+    <img
+      src="${URL.createObjectURL(file)}"
+      alt="Aperçu de la photo"
+      style="width:100%; max-height:250px; object-fit:cover; border-radius:14px;"
+    >
+  `;
+});
 
 postInput.addEventListener("keydown", event => {
   if (event.key === "Enter") createPost();
