@@ -438,3 +438,41 @@ button:active {
   font-weight: 600;
   cursor: pointer;
 }
+/* DREAMLIFE - PUBLICATION DE PHOTOS */
+
+.photo-upload-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  color: #e1306c;
+  cursor: pointer;
+  border-radius: 12px;
+  transition: 0.2s ease;
+}
+
+.photo-upload-btn:hover {
+  background: rgba(225, 48, 108, 0.12);
+  transform: scale(1.08);
+}
+
+#photoPreview {
+  margin: 12px 0;
+}
+
+#photoPreview img {
+  width: 100%;
+  max-height: 250px;
+  object-fit: cover;
+  border-radius: 14px;
+}
+
+.post-image {
+  display: block;
+  width: 100%;
+  max-height: 450px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin: 12px 0;
+}
