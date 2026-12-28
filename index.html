@@ -29,77 +29,136 @@
 
     <main id="mainContent">
 
+      <!-- STORIES -->
       <section id="storiesSection" class="stories-section">
         <h2>Stories</h2>
         <div id="storiesList"></div>
       </section>
 
+      <!-- CRÉATION DE PUBLICATION -->
       <section class="composer">
-  <div class="composer-avatar">JD</div>
+        <div class="composer-avatar">JD</div>
 
-  <input
-    id="postInput"
-    type="text"
-    placeholder="Qu'est-ce que vous avez en tête ?"
-  >
+        <input
+          id="postInput"
+          type="text"
+          placeholder="Qu'est-ce que vous avez en tête ?"
+        >
 
-  <label for="photoInput" class="photo-upload-btn" title="Ajouter une photo">
-  <svg viewBox="0 0 24 24" width="23" height="23"
-       fill="none" stroke="currentColor"
-       stroke-width="1.8" stroke-linecap="round"
-       stroke-linejoin="round">
-    <rect x="3" y="4" width="18" height="16" rx="3"/>
-    <circle cx="8.5" cy="9" r="1.5"/>
-    <path d="m21 15-5-5L5 20"/>
-  </svg>
-</label>
+        <label for="photoInput" class="photo-upload-btn" title="Ajouter une photo">
+          <svg viewBox="0 0 24 24" width="23" height="23"
+               fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round"
+               stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="3"/>
+            <circle cx="8.5" cy="9" r="1.5"/>
+            <path d="m21 15-5-5L5 20"/>
+          </svg>
+        </label>
 
-  <input
-    type="file"
-    id="photoInput"
-    accept="image/*"
-    hidden
-  >
+        <input
+          type="file"
+          id="photoInput"
+          accept="image/*"
+          hidden
+        >
 
-  <button id="createPostBtn">＋</button>
-</section>
+        <button id="createPostBtn">＋</button>
+      </section>
 
-<div id="photoPreview"></div>
+      <div id="photoPreview"></div>
 
+      <!-- FIL D'ACTUALITÉ -->
       <section id="feedSection">
         <div class="section-heading">
           <h2>Fil d'actualité</h2>
           <span>Pour toi</span>
         </div>
 
-        <div id="postsList"></div><!-- FENÊTRE DES COMMENTAIRES -->
-<div id="commentsModal" class="comments-modal">
-  <div class="comments-box">
-
-    <div class="comments-header">
-      <h3>Commentaires</h3>
-      <button id="closeCommentsBtn">✕</button>
-    </div>
-
-    <div id="commentsList" class="comments-list"></div>
-
-    <div class="comment-input-area">
-      <input
-        type="text"
-        id="commentInput"
-        placeholder="Écrire un commentaire..."
-      >
-
-      <button id="sendCommentBtn">➤</button>
-    </div>
-
-  </div>
-</div>
+        <div id="postsList"></div>
       </section>
+
+      <!-- PAGE PROFIL -->
+      <section id="profileSection" hidden>
+
+        <div class="profile-header">
+          <div class="profile-photo-container">
+            <div class="profile-avatar" id="profileAvatar">
+              <span id="profileInitials">JD</span>
+              <img id="profilePhoto" alt="Photo de profil" hidden>
+            </div>
+          </div>
+
+          <h2 id="profileName">Joël</h2>
+          <p id="profileUsername">@joel</p>
+
+          <p id="profileBio">
+            Bienvenue sur mon profil DreamLife ✨
+          </p>
+
+          <div class="profile-follow-stats">
+
+            <div class="profile-stat">
+              <strong id="profilePostsCount">0</strong>
+              <span>Publications</span>
+            </div>
+
+            <div class="profile-stat">
+              <strong id="profileFollowersCount">0</strong>
+              <span>Abonnés</span>
+            </div>
+
+            <div class="profile-stat">
+              <strong id="profileFollowingCount">0</strong>
+              <span>Abonnements</span>
+            </div>
+
+          </div>
+
+          <button id="editProfileBtn" class="edit-profile-btn">
+            Modifier le profil
+          </button>
+        </div>
+
+        <div class="profile-publications">
+          <div class="section-heading">
+            <h2>Mes publications</h2>
+          </div>
+
+          <div id="profilePostsList"></div>
+        </div>
+
+      </section>
+
+      <!-- FENÊTRE DES COMMENTAIRES -->
+      <div id="commentsModal" class="comments-modal">
+        <div class="comments-box">
+
+          <div class="comments-header">
+            <h3>Commentaires</h3>
+            <button id="closeCommentsBtn">✕</button>
+          </div>
+
+          <div id="commentsList" class="comments-list"></div>
+
+          <div class="comment-input-area">
+            <input
+              type="text"
+              id="commentInput"
+              placeholder="Écrire un commentaire..."
+            >
+
+            <button id="sendCommentBtn">➤</button>
+          </div>
+
+        </div>
+      </div>
 
     </main>
 
+    <!-- NAVIGATION -->
     <nav class="bottom-nav">
+
       <button class="nav-item active" data-page="home">
         <span>⌂</span>
         Accueil
@@ -121,6 +180,7 @@
         <span>◉</span>
         Profil
       </button>
+
     </nav>
 
   </div>
