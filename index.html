@@ -72,7 +72,29 @@
           <span>Pour toi</span>
         </div>
 
-        <div id="postsList"></div>
+        <div id="postsList"></div><!-- FENÊTRE DES COMMENTAIRES -->
+<div id="commentsModal" class="comments-modal">
+  <div class="comments-box">
+
+    <div class="comments-header">
+      <h3>Commentaires</h3>
+      <button id="closeCommentsBtn">✕</button>
+    </div>
+
+    <div id="commentsList" class="comments-list"></div>
+
+    <div class="comment-input-area">
+      <input
+        type="text"
+        id="commentInput"
+        placeholder="Écrire un commentaire..."
+      >
+
+      <button id="sendCommentBtn">➤</button>
+    </div>
+
+  </div>
+</div>
       </section>
 
     </main>
