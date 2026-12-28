@@ -35,14 +35,29 @@
       </section>
 
       <section class="composer">
-        <div class="composer-avatar">JD</div>
-        <input
-          id="postInput"
-          type="text"
-          placeholder="Qu'est-ce que vous avez en tête ?"
-        >
-        <button id="createPostBtn">＋</button>
-      </section>
+  <div class="composer-avatar">JD</div>
+
+  <input
+    id="postInput"
+    type="text"
+    placeholder="Qu'est-ce que vous avez en tête ?"
+  >
+
+  <label for="photoInput" class="photo-upload-btn">
+    📷
+  </label>
+
+  <input
+    type="file"
+    id="photoInput"
+    accept="image/*"
+    hidden
+  >
+
+  <button id="createPostBtn">＋</button>
+</section>
+
+<div id="photoPreview"></div>
 
       <section id="feedSection">
         <div class="section-heading">
