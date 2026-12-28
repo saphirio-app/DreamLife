@@ -54,6 +54,42 @@ function renderPosts() {
   postsList.innerHTML = posts.map(post => `
     <article class="post-card">
       <div class="post-header">
+        <div class="post-avatar">${escapeHTML(post.initials)}</div>
+        <div class="post-user">
+          <strong>${escapeHTML(post.name)}</strong>
+          <span>${escapeHTML(post.time)}</span>
+        </div>
+        <button class="more-btn" aria-label="Plus">•••</button>
+      </div>
+
+      ${post.text ? `<p class="post-text">${escapeHTML(post.text)}</p>` : ""}
+
+      ${post.image ? `
+        <img
+          src="${post.image}"
+          alt="Photo publiée"
+          class="post-image"
+        >
+      ` : ""}
+
+      <div class="post-stats">
+        <span>💜 ${post.likes} J'aime</span>
+        <span>${post.comments} commentaires</span>
+      </div>
+
+      <div class="post-actions">
+        <button class="${post.liked ? "liked" : ""}" data-like="${post.id}">
+          ${post.liked ? "💜 J'aime" : "♡ J'aime"}
+        </button>
+        <button data-comment="${post.id}">▢ Commenter</button>
+        <button data-share="${post.id}">↗ Partager</button>
+      </div>
+    </article>
+  `).join("");
+}
+  postsList.innerHTML = posts.map(post => `
+    <article class="post-card">
+      <div class="post-header">
         <div class="post-avatar">${post.initials}</div>
         <div class="post-user">
           <strong>${post.name}</strong>
