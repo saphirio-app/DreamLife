@@ -236,7 +236,136 @@ if (postInput) {
   });
 }
 
-// INTERACTIONS DES PUBLICATIONS
+
+// INTERACTIONS ET COMMENTAIRES
+
+let activePostId = null;
+
+// Récupération des éléments
+const commentsModal = document.getElementById("commentsModal");
+const commentsList = document.getElementById("commentsList");
+const commentInput = document.getElementById("commentInput");
+const sendCommentBtn = document.getElementById("sendCommentBtn");
+const closeCommentsBtn = document.getElementById("closeCommentsBtn");
+
+// Afficher les commentaires
+function renderComments() {
+  if (!commentsList || activePostId === null) return;
+
+  const post = posts.find(item => item.id === activePostId);
+  if (!post) return;
+
+  if (!post.commentsList) {
+    post.commentsList = [];
+  }
+
+  if (post.commentsList.length === 0) {
+    commentsList.innerHTML = `
+      <p style="text-align:center;color:#a5a5b0;padding:25px;">
+        Aucun commentaire pour le moment.
+        Sois le premier à commenter !
+      </p>
+    `;
+    return;
+  }
+
+  commentsList.innerHTML = post.commentsList.map(comment => `
+    <div class="comment-item">
+      <strong>${escapeHTML(comment.name)}</strong>
+      <p>${escapeHTML(comment.text)}</p>
+    </div>
+  `).join("");
+}
+
+// Ouvrir la fenêtre
+function openComments(postId) {
+  activePostId = postId;
+
+  if (commentsModal) {
+    commentsModal.classList.add("active");
+  }
+
+  renderComments();
+
+  if (commentInput) {
+    commentInput.focus();
+  }
+}
+
+// Fermer la fenêtre
+function closeComments() {
+  if (commentsModal) {
+    commentsModal.classList.remove("active");
+  }
+
+  activePostId = null;
+
+  if (commentInput) {
+    commentInput.value = "";
+  }
+}
+
+// Publier un commentaire
+function sendComment() {
+  if (!commentInput || activePostId === null) return;
+
+  const text = commentInput.value.trim();
+
+  if (!text) {
+    alert("Écris un commentaire avant de publier.");
+    return;
+  }
+
+  const post = posts.find(item => item.id === activePostId);
+  if (!post) return;
+
+  if (!post.commentsList) {
+    post.commentsList = [];
+  }
+
+  post.commentsList.push({
+    name: "Vous",
+    text: text
+  });
+
+  post.comments = post.commentsList.length;
+
+  commentInput.value = "";
+
+  renderComments();
+  renderPosts();
+}
+
+// Bouton envoyer
+if (sendCommentBtn) {
+  sendCommentBtn.addEventListener("click", sendComment);
+}
+
+// Touche Entrée
+if (commentInput) {
+  commentInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      sendComment();
+    }
+  });
+}
+
+// Bouton fermer
+if (closeCommentsBtn) {
+  closeCommentsBtn.addEventListener("click", closeComments);
+}
+
+// Fermer en touchant l'arrière-plan
+if (commentsModal) {
+  commentsModal.addEventListener("click", event => {
+    if (event.target === commentsModal) {
+      closeComments();
+    }
+  });
+}
+
+// Likes, commentaires et partages
 if (postsList) {
   postsList.addEventListener("click", event => {
 
@@ -262,7 +391,7 @@ if (postsList) {
 
     // COMMENTAIRES
     if (commentButton) {
-      alert("La fonction commentaires sera développée dans une prochaine étape.");
+      openComments(Number(commentButton.dataset.comment));
     }
 
     // PARTAGER
@@ -290,6 +419,7 @@ if (postsList) {
     }
   });
 }
+
 
 // NAVIGATION
 document.querySelectorAll(".nav-item").forEach(button => {
