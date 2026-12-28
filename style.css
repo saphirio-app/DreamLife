@@ -5,7 +5,7 @@
   --bg: #0f0f12;
   --surface: #19191f;
   --surface2: #24242c;
-  --blue: #e1306c;
+  --blue: #2998ff;
   --purple: #833ab4;
   --text: #ffffff;
   --muted: #a5a5b0;
@@ -38,7 +38,7 @@ body {
   min-height: 100vh;
 }
 
-button, input {
+button, input, textarea {
   font: inherit;
 }
 
@@ -180,6 +180,7 @@ h2 {
   place-items: center;
   font-size: 12px;
   font-weight: 700;
+  flex-shrink: 0;
 }
 
 .composer input {
@@ -414,11 +415,34 @@ h2 {
   border-radius: 50%;
 }
 
-.profile-header h2 {
+.profile-name-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-bottom: 6px;
+}
+
+.profile-name-line h2 {
   font-size: 21px;
   font-weight: 800;
-  margin-bottom: 6px;
   color: white;
+  margin: 0;
+}
+
+.verified-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: #2998ff;
+  flex-shrink: 0;
+}
+
+.verified-badge svg {
+  width: 22px;
+  height: 22px;
 }
 
 #profileUsername {
@@ -465,22 +489,48 @@ h2 {
   font-size: 11px;
 }
 
-.edit-profile-btn {
+.edit-profile-btn,
+.verification-request-btn {
   width: 100%;
   max-width: 300px;
   padding: 13px 18px;
   border-radius: 13px;
-  background: var(--gradient);
   color: white;
   font-size: 13px;
   font-weight: 700;
-  box-shadow: 0 5px 15px rgba(220,39,67,.2);
   transition: .2s ease;
 }
 
-.edit-profile-btn:hover {
+.edit-profile-btn {
+  background: var(--gradient);
+  box-shadow: 0 5px 15px rgba(220,39,67,.2);
+  margin-bottom: 10px;
+}
+
+.edit-profile-btn:hover,
+.verification-request-btn:hover {
   opacity: .9;
   transform: translateY(-1px);
+}
+
+.verification-request-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 0 auto;
+  background: linear-gradient(135deg, #1677e8, #2998ff);
+  box-shadow: 0 5px 18px rgba(41,152,255,.22);
+}
+
+.verification-request-btn svg {
+  flex-shrink: 0;
+}
+
+.verification-free-text {
+  color: #8f9bab;
+  font-size: 10px;
+  margin-top: 11px;
 }
 
 .profile-publications {
@@ -495,6 +545,168 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 15px;
+}
+
+/* =================================
+   DREAMLIFE - FENÊTRE CERTIFICATION
+================================= */
+
+.verification-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(0,0,0,.82);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.verification-box {
+  width: 100%;
+  max-width: 470px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #19191f;
+  border: 1px solid #34343e;
+  border-radius: 23px;
+  padding: 21px;
+  color: white;
+  box-shadow: 0 15px 50px rgba(0,0,0,.45);
+}
+
+.verification-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 17px;
+  border-bottom: 1px solid var(--border);
+}
+
+.verification-header h3 {
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.verification-header p {
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 6px;
+}
+
+.verification-header button {
+  background: #292932;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: white;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+.verification-intro {
+  text-align: center;
+  padding: 20px 8px;
+}
+
+.verification-icon {
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 12px;
+  border-radius: 18px;
+  background: rgba(41,152,255,.13);
+  color: #2998ff;
+  display: grid;
+  place-items: center;
+}
+
+.verification-intro p {
+  color: #dedee5;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.verification-intro strong {
+  display: block;
+  color: #43a4ff;
+  font-size: 12px;
+  margin-top: 8px;
+}
+
+#verificationForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#verificationForm label {
+  color: #eeeeF4;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 5px;
+}
+
+#verificationForm input,
+#verificationForm textarea {
+  width: 100%;
+  background: #24242c;
+  color: white;
+  border: 1px solid #393943;
+  border-radius: 12px;
+  padding: 13px;
+  font-size: 13px;
+  outline: none;
+  resize: vertical;
+}
+
+#verificationForm input:focus,
+#verificationForm textarea:focus {
+  border-color: #2998ff;
+  box-shadow: 0 0 0 3px rgba(41,152,255,.1);
+}
+
+#verificationForm input::placeholder,
+#verificationForm textarea::placeholder {
+  color: #858590;
+}
+
+.verification-notice {
+  background: rgba(41,152,255,.08);
+  border: 1px solid rgba(41,152,255,.2);
+  border-radius: 13px;
+  padding: 13px;
+  margin-top: 7px;
+}
+
+.verification-notice strong {
+  color: #49a9ff;
+  font-size: 12px;
+}
+
+.verification-notice p {
+  color: #c4c8d2;
+  font-size: 11px;
+  line-height: 1.7;
+  margin-top: 6px;
+}
+
+.verification-submit-btn {
+  width: 100%;
+  padding: 14px;
+  margin-top: 7px;
+  border-radius: 13px;
+  color: white;
+  background: linear-gradient(135deg, #1677e8, #2998ff);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 5px 18px rgba(41,152,255,.2);
+}
+
+.verification-submit-btn:hover {
+  opacity: .9;
 }
 
 /* =================================
@@ -678,5 +890,9 @@ button:active {
   .profile-header {
     padding-left: 12px;
     padding-right: 12px;
+  }
+
+  .verification-box {
+    padding: 16px;
   }
 }
