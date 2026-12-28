@@ -1,0 +1,87 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080b19">
+
+  <title>DreamLife - Partager, découvrir, s'inspirer</title>
+
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <div id="app">
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">▷</span>
+        <span>DreamLife</span>
+      </div>
+
+      <div class="top-actions">
+        <button id="searchBtn" aria-label="Rechercher">⌕</button>
+        <button id="notificationBtn" aria-label="Notifications">♧</button>
+      </div>
+    </header>
+
+    <main id="mainContent">
+
+      <section id="storiesSection" class="stories-section">
+        <h2>Stories</h2>
+        <div id="storiesList"></div>
+      </section>
+
+      <section class="composer">
+        <div class="composer-avatar">JD</div>
+        <input
+          id="postInput"
+          type="text"
+          placeholder="Qu'est-ce que vous avez en tête ?"
+        >
+        <button id="createPostBtn">＋</button>
+      </section>
+
+      <section id="feedSection">
+        <div class="section-heading">
+          <h2>Fil d'actualité</h2>
+          <span>Pour toi</span>
+        </div>
+
+        <div id="postsList"></div>
+      </section>
+
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-page="home">
+        <span>⌂</span>
+        Accueil
+      </button>
+
+      <button class="nav-item" data-page="friends">
+        <span>♙</span>
+        Amis
+      </button>
+
+      <button class="nav-create" id="createBtn">＋</button>
+
+      <button class="nav-item" data-page="notifications">
+        <span>♧</span>
+        Alertes
+      </button>
+
+      <button class="nav-item" data-page="profile">
+        <span>◉</span>
+        Profil
+      </button>
+    </nav>
+
+  </div>
+
+  <script src="app.js"></script>
+
+</body>
+</html>
