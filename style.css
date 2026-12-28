@@ -2,6 +2,24 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
+  --bg: #0f0f12;
+  --surface: #19191f;
+  --surface2: #24242c;
+  --blue: #e1306c;
+  --purple: #833ab4;
+  --text: #ffffff;
+  --muted: #a5a5b0;
+  --border: #303039;
+
+  --gradient: linear-gradient(
+    45deg,
+    #f09433,
+    #e6683c,
+    #dc2743,
+    #cc2366,
+    #bc1888
+  );
+}
   --bg: #080b19;
   --surface: #11172a;
   --surface2: #19223a;
