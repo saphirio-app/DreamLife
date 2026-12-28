@@ -1,8 +1,9 @@
-
 // =================================
 // DREAMLIFE - APPLICATION PRINCIPALE
 // PROFIL + PUBLICATIONS + INTERACTIONS
+// + DEMANDES DE CERTIFICATION
 // =================================
+
 
 // =================================
 // PROFIL UTILISATEUR
@@ -21,6 +22,7 @@ let profile = { ...defaultProfile };
 
 try {
   const savedProfile = localStorage.getItem("dreamlife_profile");
+
   if (savedProfile) {
     profile = { ...defaultProfile, ...JSON.parse(savedProfile) };
   }
@@ -45,6 +47,7 @@ function getInitials(name) {
     .join("") || "JD";
 }
 
+
 // =================================
 // STORIES
 // =================================
@@ -56,6 +59,7 @@ const stories = [
   { name: "Mariam", initials: "MA", color: "#18a999" },
   { name: "David", initials: "DA", color: "#e69b35" }
 ];
+
 
 // =================================
 // PUBLICATIONS
@@ -88,6 +92,7 @@ let posts = [
   }
 ];
 
+
 // =================================
 // ÉLÉMENTS HTML
 // =================================
@@ -106,6 +111,7 @@ const composer = document.querySelector(".composer");
 
 let selectedPhotoURL = null;
 
+
 // =================================
 // SÉCURITÉ DU TEXTE
 // =================================
@@ -119,6 +125,7 @@ function escapeHTML(value) {
     "'": "&#039;"
   })[character]);
 }
+
 
 // =================================
 // AFFICHER LES STORIES
@@ -140,6 +147,7 @@ function renderStories() {
     </div>
   `).join("");
 }
+
 
 // =================================
 // AFFICHER UNE PUBLICATION
@@ -202,6 +210,7 @@ function createPostHTML(post) {
   `;
 }
 
+
 // =================================
 // AFFICHER LES PUBLICATIONS
 // =================================
@@ -214,8 +223,9 @@ function renderPosts() {
   renderProfilePosts();
 }
 
+
 // =================================
-// AFFICHER LES PUBLICATIONS DU PROFIL
+// PUBLICATIONS DU PROFIL
 // =================================
 
 function renderProfilePosts() {
@@ -243,8 +253,9 @@ function renderProfilePosts() {
   profilePostsList.innerHTML = ownPosts.map(createPostHTML).join("");
 }
 
+
 // =================================
-// ACTUALISER LES INFORMATIONS DU PROFIL
+// INFORMATIONS DU PROFIL
 // =================================
 
 function renderProfile() {
@@ -287,6 +298,14 @@ function renderProfile() {
   if (followers) followers.textContent = profile.followers;
   if (following) following.textContent = profile.following;
 
+  // Le badge reste caché tant qu'une validation officielle
+  // par le système sécurisé DreamLife n'a pas été effectuée.
+  const verifiedBadge = document.getElementById("profileVerifiedBadge");
+
+  if (verifiedBadge) {
+    verifiedBadge.hidden = true;
+  }
+
   const composerAvatar = document.querySelector(".composer-avatar");
 
   if (composerAvatar) {
@@ -300,7 +319,6 @@ function renderProfile() {
 
   renderProfilePosts();
 }
-
 // =================================
 // MODIFIER LE PROFIL
 // =================================
@@ -351,8 +369,9 @@ if (editProfileBtn) {
   });
 }
 
+
 // =================================
-// CHANGER LA PHOTO DE PROFIL
+// PHOTO DE PROFIL
 // =================================
 
 const profilePhotoInput = document.createElement("input");
@@ -403,8 +422,9 @@ profilePhotoInput.addEventListener("change", () => {
   reader.readAsDataURL(file);
 });
 
+
 // =================================
-// APERÇU DE LA PHOTO DE PUBLICATION
+// APERÇU PHOTO DE PUBLICATION
 // =================================
 
 if (photoInput) {
@@ -441,6 +461,7 @@ if (photoInput) {
     }
   });
 }
+
 
 // =================================
 // CRÉER UNE PUBLICATION
@@ -502,6 +523,179 @@ if (postInput) {
   });
 }
 
+
+// =================================
+// CERTIFICATION DREAMLIFE
+// =================================
+
+const requestVerificationBtn = document.getElementById("requestVerificationBtn");
+const verificationModal = document.getElementById("verificationModal");
+const closeVerificationBtn = document.getElementById("closeVerificationBtn");
+const verificationForm = document.getElementById("verificationForm");
+
+const verificationFullName = document.getElementById("verificationFullName");
+const verificationUsername = document.getElementById("verificationUsername");
+const verificationReason = document.getElementById("verificationReason");
+
+
+// Récupérer les demandes enregistrées sur cet appareil.
+
+function getVerificationRequests() {
+  try {
+    const savedRequests = localStorage.getItem("dreamlife_verification_requests");
+
+    return savedRequests ? JSON.parse(savedRequests) : [];
+  } catch (error) {
+    console.warn("Impossible de charger les demandes de certification.");
+    return [];
+  }
+}
+
+
+// Vérifier si une demande est déjà en attente.
+
+function hasPendingVerificationRequest() {
+  const requests = getVerificationRequests();
+
+  return requests.some(request =>
+    request.username === profile.username &&
+    request.status === "pending"
+  );
+}
+
+
+// Actualiser le bouton de certification.
+
+function updateVerificationButton() {
+  if (!requestVerificationBtn) return;
+
+  const pending = hasPendingVerificationRequest();
+
+  requestVerificationBtn.disabled = pending;
+
+  if (pending) {
+    requestVerificationBtn.textContent = "Demande en attente";
+  } else {
+    requestVerificationBtn.textContent = "Demander la certification";
+  }
+}
+
+
+// Ouvrir la fenêtre.
+
+function openVerificationModal() {
+  if (!verificationModal) return;
+
+  if (hasPendingVerificationRequest()) {
+    alert("Ta demande de certification est déjà en attente.");
+    updateVerificationButton();
+    return;
+  }
+
+  if (verificationUsername) {
+    verificationUsername.value = "@" + profile.username;
+  }
+
+  verificationModal.hidden = false;
+  verificationModal.classList.add("active");
+}
+
+
+// Fermer la fenêtre.
+
+function closeVerificationModal() {
+  if (!verificationModal) return;
+
+  verificationModal.classList.remove("active");
+  verificationModal.hidden = true;
+}
+
+
+// Bouton d'ouverture.
+
+if (requestVerificationBtn) {
+  requestVerificationBtn.addEventListener("click", openVerificationModal);
+}
+
+
+// Bouton de fermeture.
+
+if (closeVerificationBtn) {
+  closeVerificationBtn.addEventListener("click", closeVerificationModal);
+}
+
+
+// Fermer en cliquant à l'extérieur de la fenêtre.
+
+if (verificationModal) {
+  verificationModal.addEventListener("click", event => {
+    if (event.target === verificationModal) {
+      closeVerificationModal();
+    }
+  });
+}
+
+
+// Envoyer la demande de certification.
+
+if (verificationForm) {
+  verificationForm.addEventListener("submit", event => {
+    event.preventDefault();
+
+    const fullName = verificationFullName?.value.trim() || "";
+    const username = verificationUsername?.value
+      .trim()
+      .replace(/^@+/, "")
+      .toLowerCase() || "";
+
+    const reason = verificationReason?.value.trim() || "";
+
+    if (!fullName || !username || !reason) {
+      alert("Remplis tous les champs avant d'envoyer ta demande.");
+      return;
+    }
+
+    if (hasPendingVerificationRequest()) {
+      alert("Tu as déjà une demande de certification en attente.");
+      updateVerificationButton();
+      closeVerificationModal();
+      return;
+    }
+
+    const requests = getVerificationRequests();
+
+    const newRequest = {
+      id: Date.now(),
+      fullName: fullName,
+      username: username,
+      reason: reason,
+      status: "pending",
+      submittedAt: new Date().toISOString()
+    };
+
+    requests.push(newRequest);
+
+    try {
+      localStorage.setItem(
+        "dreamlife_verification_requests",
+        JSON.stringify(requests)
+      );
+    } catch (error) {
+      alert("Impossible d'enregistrer ta demande sur cet appareil.");
+      return;
+    }
+
+    verificationForm.reset();
+
+    closeVerificationModal();
+    updateVerificationButton();
+
+    alert(
+      "Ta demande a été enregistrée sur cet appareil. " +
+      "Elle n'a pas encore été transmise à l'équipe DreamLife."
+    );
+  });
+}
 // =================================
 // COMMENTAIRES
 // =================================
@@ -618,6 +812,7 @@ if (commentsModal) {
   });
 }
 
+
 // =================================
 // LIKES, COMMENTAIRES ET PARTAGES
 // =================================
@@ -681,6 +876,7 @@ if (profilePostsList) {
   profilePostsList.addEventListener("click", handlePostActions);
 }
 
+
 // =================================
 // NAVIGATION ENTRE LES PAGES
 // =================================
@@ -723,6 +919,7 @@ document.querySelectorAll(".nav-item").forEach(button => {
   });
 });
 
+
 // =================================
 // BOUTON DE CRÉATION
 // =================================
@@ -736,6 +933,7 @@ document.getElementById("createBtn")?.addEventListener("click", () => {
   });
 });
 
+
 // =================================
 // RECHERCHE
 // =================================
@@ -743,6 +941,7 @@ document.getElementById("createBtn")?.addEventListener("click", () => {
 document.getElementById("searchBtn")?.addEventListener("click", () => {
   alert("La recherche DreamLife sera développée prochainement.");
 });
+
 
 // =================================
 // NOTIFICATIONS
@@ -752,6 +951,7 @@ document.getElementById("notificationBtn")?.addEventListener("click", () => {
   alert("Vous n'avez pas encore de notifications.");
 });
 
+
 // =================================
 // INITIALISATION
 // =================================
@@ -759,4 +959,5 @@ document.getElementById("notificationBtn")?.addEventListener("click", () => {
 renderStories();
 renderPosts();
 renderProfile();
+updateVerificationButton();
 showPage("home");
