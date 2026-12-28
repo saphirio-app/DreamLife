@@ -82,6 +82,7 @@
       <section id="profileSection" hidden>
 
         <div class="profile-header">
+
           <div class="profile-photo-container">
             <div class="profile-avatar" id="profileAvatar">
               <span id="profileInitials">JD</span>
@@ -89,7 +90,30 @@
             </div>
           </div>
 
-          <h2 id="profileName">Joël</h2>
+          <!-- NOM ET BADGE DE CERTIFICATION -->
+          <div class="profile-name-line">
+            <h2 id="profileName">Joël</h2>
+
+            <span
+              id="profileVerifiedBadge"
+              class="verified-badge"
+              title="Compte certifié DreamLife"
+              aria-label="Compte certifié"
+              hidden
+            >
+              <svg viewBox="0 0 24 24" width="19" height="19"
+                   fill="currentColor">
+                <path d="M12 2.5l2.5 1.7 3-.1 1.2 2.7 2.6 1.5-.5 3 1 2.8-2.1 2.2-.7 2.9-2.9.6-2.1 2.1-2.8-1-2.8 1-2.1-2.1-2.9-.6-.7-2.9-2.1-2.2 1-2.8-.5-3 2.6-1.5 1.2-2.7 3 .1z"/>
+                <path d="m8 12.2 2.5 2.5 5.5-5.5"
+                      fill="none"
+                      stroke="white"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"/>
+              </svg>
+            </span>
+          </div>
+
           <p id="profileUsername">@joel</p>
 
           <p id="profileBio">
@@ -118,8 +142,29 @@
           <button id="editProfileBtn" class="edit-profile-btn">
             Modifier le profil
           </button>
+
+          <!-- DEMANDE DE CERTIFICATION -->
+          <button
+            id="requestVerificationBtn"
+            class="verification-request-btn"
+          >
+            <svg viewBox="0 0 24 24" width="19" height="19"
+                 fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round"
+                 stroke-linejoin="round">
+              <path d="M12 2.5l2.5 1.7 3-.1 1.2 2.7 2.6 1.5-.5 3 1 2.8-2.1 2.2-.7 2.9-2.9.6-2.1 2.1-2.8-1-2.8 1-2.1-2.1-2.9-.6-.7-2.9-2.1-2.2 1-2.8-.5-3 2.6-1.5 1.2-2.7 3 .1z"/>
+              <path d="m8 12.2 2.5 2.5 5.5-5.5"/>
+            </svg>
+            Demander la certification
+          </button>
+
+          <p class="verification-free-text">
+            Certification officielle et entièrement gratuite.
+          </p>
+
         </div>
 
+        <!-- PUBLICATIONS DU MEMBRE -->
         <div class="profile-publications">
           <div class="section-heading">
             <h2>Mes publications</h2>
@@ -129,6 +174,104 @@
         </div>
 
       </section>
+
+      <!-- FENÊTRE DE DEMANDE DE CERTIFICATION -->
+      <div id="verificationModal" class="verification-modal" hidden>
+
+        <div class="verification-box">
+
+          <div class="verification-header">
+            <div>
+              <h3>Certification DreamLife</h3>
+              <p>Demande officielle de badge bleu</p>
+            </div>
+
+            <button
+              id="closeVerificationBtn"
+              type="button"
+              aria-label="Fermer"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div class="verification-intro">
+            <div class="verification-icon">
+              <svg viewBox="0 0 24 24" width="32" height="32"
+                   fill="currentColor">
+                <path d="M12 2.5l2.5 1.7 3-.1 1.2 2.7 2.6 1.5-.5 3 1 2.8-2.1 2.2-.7 2.9-2.9.6-2.1 2.1-2.8-1-2.8 1-2.1-2.1-2.9-.6-.7-2.9-2.1-2.2 1-2.8-.5-3 2.6-1.5 1.2-2.7 3 .1z"/>
+                <path d="m8 12.2 2.5 2.5 5.5-5.5"
+                      fill="none"
+                      stroke="white"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"/>
+              </svg>
+            </div>
+
+            <p>
+              Fais vérifier ton identité pour obtenir le badge bleu
+              officiel DreamLife.
+            </p>
+
+            <strong>La certification est gratuite.</strong>
+          </div>
+
+          <form id="verificationForm">
+
+            <label for="verificationFullName">
+              Nom complet
+            </label>
+
+            <input
+              id="verificationFullName"
+              name="fullName"
+              type="text"
+              placeholder="Ton nom complet"
+              required
+            >
+
+            <label for="verificationUsername">
+              Nom d'utilisateur DreamLife
+            </label>
+
+            <input
+              id="verificationUsername"
+              name="username"
+              type="text"
+              placeholder="@tonnom"
+              required
+            >
+
+            <label for="verificationReason">
+              Pourquoi souhaites-tu être certifié ?
+            </label>
+
+            <textarea
+              id="verificationReason"
+              name="reason"
+              rows="4"
+              placeholder="Présente-toi et explique pourquoi ton compte doit être certifié..."
+              required
+            ></textarea>
+
+            <div class="verification-notice">
+              <strong>Protection de tes documents</strong>
+              <p>
+                Les documents d'identité seront demandés uniquement
+                lorsque le système sécurisé de vérification sera prêt.
+                Ne transmets aucune pièce d'identité dans cette version.
+              </p>
+            </div>
+
+            <button type="submit" class="verification-submit-btn">
+              Envoyer ma demande
+            </button>
+
+          </form>
+
+        </div>
+      </div>
 
       <!-- FENÊTRE DES COMMENTAIRES -->
       <div id="commentsModal" class="comments-modal">
