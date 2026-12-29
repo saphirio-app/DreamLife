@@ -1098,3 +1098,381 @@ renderProfile();
 showSettingsValues();
 updateVerificationButton();
 showPage("home");
+
+ 
+// =============================================
+// DREAMLIFE - AUTHENTIFICATION SUPABASE
+// GOOGLE + EMAIL + MOT DE PASSE
+// =============================================
+
+const SUPABASE_URL = "https://ewwrdwafbtmzumiymnha.supabase.co";
+
+const SUPABASE_PUBLISHABLE_KEY =
+  "sb_publishable_vroPworLeiySLFbze8R2Gg_lYTitgsA";
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
+);
+
+// Éléments de connexion
+const authSection = document.getElementById("authSection");
+const googleLoginBtn = document.getElementById("googleLoginBtn");
+const emailLoginForm = document.getElementById("emailLoginForm");
+const authEmail = document.getElementById("authEmail");
+const authPassword = document.getElementById("authPassword");
+const authMessage = document.getElementById("authMessage");
+const showSignupBtn = document.getElementById("showSignupBtn");
+const emailLoginBtn = document.getElementById("emailLoginBtn");
+
+let signupMode = false;
+
+// =============================================
+// STYLE DE LA PAGE DE CONNEXION
+// =============================================
+
+const authStyle = document.createElement("style");
+
+authStyle.textContent = `
+.auth-section {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  overflow-y: auto;
+  background: #080b19;
+  color: white;
+  padding: 35px 18px;
+  box-sizing: border-box;
+}
+
+.auth-section[hidden] {
+  display: none !important;
+}
+
+.auth-container {
+  width: 100%;
+  max-width: 430px;
+  margin: 30px auto;
+}
+
+.auth-brand {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+.auth-brand .brand-icon {
+  font-size: 45px;
+  color: #568cff;
+}
+
+.auth-brand h1 {
+  font-size: 30px;
+  margin: 8px 0;
+}
+
+.auth-brand p,
+.auth-description,
+.auth-footer {
+  color: #a8afc5;
+}
+
+.auth-card {
+  background: #11182b;
+  border: 1px solid #26314b;
+  border-radius: 20px;
+  padding: 25px 20px;
+}
+
+.auth-card h2 {
+  font-size: 23px;
+  margin-top: 0;
+}
+
+.auth-card label {
+  display: block;
+  margin: 18px 0 8px;
+  color: #dce3f5;
+}
+
+.auth-card input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid #34415f;
+  background: #0b1020;
+  color: white;
+  outline: none;
+}
+
+.auth-card input:focus {
+  border-color: #568cff;
+}
+
+.google-login-btn,
+#emailLoginBtn {
+  width: 100%;
+  min-height: 49px;
+  border: none;
+  border-radius: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-top: 18px;
+}
+
+.google-login-btn {
+  background: white;
+  color: #222;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+#emailLoginBtn {
+  background: linear-gradient(110deg,#287cff,#7555ff);
+  color: white;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #929bb3;
+  font-size: 12px;
+  margin: 24px 0;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #303b55;
+}
+
+.auth-switch-btn {
+  display: block;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: #7fa9ff;
+  padding: 18px 5px 5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-message {
+  color: #a9c6ff;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.auth-footer {
+  text-align: center;
+  font-size: 12px;
+  margin-top: 22px;
+}
+
+.auth-logout-btn {
+  border: 1px solid #34415f;
+  color: white;
+  background: #18223a;
+  border-radius: 9px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+`;
+
+document.head.appendChild(authStyle);
+
+// =============================================
+// AFFICHER OU MASQUER L'APPLICATION
+// =============================================
+
+function showAuthenticatedApp(isConnected) {
+  const header = document.querySelector(".topbar");
+  const main = document.getElementById("mainContent");
+  const navigation = document.querySelector(".bottom-nav");
+
+  if (authSection) {
+    authSection.hidden = isConnected;
+  }
+
+  if (header) header.hidden = !isConnected;
+  if (main) main.hidden = !isConnected;
+  if (navigation) navigation.hidden = !isConnected;
+}
+
+// =============================================
+// MESSAGES
+// =============================================
+
+function showAuthMessage(message) {
+  if (authMessage) {
+    authMessage.textContent = message;
+  }
+}
+
+// =============================================
+// CONNEXION AVEC GOOGLE
+// =============================================
+
+googleLoginBtn?.addEventListener("click", async () => {
+  showAuthMessage("Ouverture de Google...");
+
+  googleLoginBtn.disabled = true;
+
+  try {
+    const { error } = await supabaseClient.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: "https://saphirio-app.github.io/DreamLife/"
+      }
+    });
+
+    if (error) throw error;
+
+  } catch (error) {
+    showAuthMessage(
+      "Connexion Google impossible : " + error.message
+    );
+    googleLoginBtn.disabled = false;
+  }
+});
+
+// =============================================
+// CONNEXION ET INSCRIPTION PAR EMAIL
+// =============================================
+
+showSignupBtn?.addEventListener("click", () => {
+  signupMode = !signupMode;
+
+  if (signupMode) {
+    emailLoginBtn.textContent = "Créer mon compte";
+    showSignupBtn.textContent = "J'ai déjà un compte : me connecter";
+    showAuthMessage("Renseigne ton adresse e-mail et crée un mot de passe.");
+  } else {
+    emailLoginBtn.textContent = "Se connecter";
+    showSignupBtn.textContent = "Créer un compte DreamLife";
+    showAuthMessage("");
+  }
+});
+
+emailLoginForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const email = authEmail.value.trim();
+  const password = authPassword.value;
+
+  if (!email || !password) {
+    showAuthMessage("Remplis tous les champs.");
+    return;
+  }
+
+  emailLoginBtn.disabled = true;
+  showAuthMessage("Connexion en cours...");
+
+  try {
+    if (signupMode) {
+      const { data, error } =
+        await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo:
+              "https://saphirio-app.github.io/DreamLife/"
+          }
+        });
+
+      if (error) throw error;
+
+      if (data.session) {
+        showAuthMessage("Compte créé avec succès !");
+      } else {
+        showAuthMessage(
+          "Compte créé ! Consulte ta boîte e-mail pour confirmer ton adresse avant de te connecter."
+        );
+      }
+
+    } else {
+      const { error } =
+        await supabaseClient.auth.signInWithPassword({
+          email,
+          password
+        });
+
+      if (error) throw error;
+    }
+
+  } catch (error) {
+    showAuthMessage(error.message);
+  } finally {
+    emailLoginBtn.disabled = false;
+  }
+});
+
+// =============================================
+// BOUTON DE DÉCONNEXION
+// =============================================
+
+const logoutBtn = document.createElement("button");
+
+logoutBtn.type = "button";
+logoutBtn.textContent = "Déconnexion";
+logoutBtn.className = "auth-logout-btn";
+logoutBtn.style.marginLeft = "8px";
+
+document.querySelector(".top-actions")?.appendChild(logoutBtn);
+
+logoutBtn.addEventListener("click", async () => {
+  const confirmed = confirm("Veux-tu vraiment te déconnecter de DreamLife ?");
+
+  if (!confirmed) return;
+
+  const { error } = await supabaseClient.auth.signOut();
+
+  if (error) {
+    alert("Impossible de se déconnecter : " + error.message);
+  }
+});
+
+// =============================================
+// SESSION ET UTILISATEUR CONNECTÉ
+// =============================================
+
+async function initializeDreamLifeAuth() {
+  showAuthenticatedApp(false);
+
+  const {
+    data: { session },
+    error
+  } = await supabaseClient.auth.getSession();
+
+  if (error) {
+    showAuthMessage("Impossible de vérifier la session.");
+    return;
+  }
+
+  showAuthenticatedApp(Boolean(session));
+
+  if (session?.user) {
+    console.log("DreamLife : utilisateur connecté.");
+  }
+
+  supabaseClient.auth.onAuthStateChange(
+    (event, session) => {
+      showAuthenticatedApp(Boolean(session));
+
+      if (session?.user) {
+        console.log("Session DreamLife active.");
+      } else {
+        console.log("Aucun utilisateur connecté.");
+      }
+    }
+  );
+}
+
+initializeDreamLifeAuth();
+
