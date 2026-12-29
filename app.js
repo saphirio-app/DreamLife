@@ -1,10 +1,8 @@
 // =================================
 // DREAMLIFE - APPLICATION PRINCIPALE
 // PROFIL + PUBLICATIONS + INTERACTIONS
-// + DEMANDES DE CERTIFICATION
-// + MENU DU PROFIL
+// PARAMÈTRES + CERTIFICATION
 // =================================
-
 
 // =================================
 // PROFIL UTILISATEUR
@@ -23,7 +21,6 @@ let profile = { ...defaultProfile };
 
 try {
   const savedProfile = localStorage.getItem("dreamlife_profile");
-
   if (savedProfile) {
     profile = { ...defaultProfile, ...JSON.parse(savedProfile) };
   }
@@ -35,7 +32,7 @@ function saveProfile() {
   try {
     localStorage.setItem("dreamlife_profile", JSON.stringify(profile));
   } catch (error) {
-    alert("Le stockage est plein. Essaie une image de profil plus légère.");
+    alert("Le stockage est plein. Essaie une photo plus légère.");
   }
 }
 
@@ -46,6 +43,16 @@ function getInitials(name) {
     .slice(0, 2)
     .map(part => part.charAt(0).toUpperCase())
     .join("") || "JD";
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[character]);
 }
 
 
@@ -61,81 +68,10 @@ const stories = [
   { name: "David", initials: "DA", color: "#e69b35" }
 ];
 
-
-// =================================
-// PUBLICATIONS
-// =================================
-
-let posts = [
-  {
-    id: 1,
-    name: "Sarah Johnson",
-    initials: "SA",
-    time: "Il y a 15 min",
-    text: "Profiter des petits moments de bonheur. ✨💙",
-    image: null,
-    likes: 24,
-    liked: false,
-    comments: 5,
-    isOwn: false
-  },
-  {
-    id: 2,
-    name: "Kevin Mensah",
-    initials: "KE",
-    time: "Il y a 1 h",
-    text: "Bienvenue sur DreamLife ! Un nouvel espace pour partager, découvrir et s'inspirer. 🚀",
-    image: null,
-    likes: 42,
-    liked: false,
-    comments: 8,
-    isOwn: false
-  }
-];
-
-
-// =================================
-// ÉLÉMENTS HTML
-// =================================
-
-const storiesList = document.getElementById("storiesList");
-const postsList = document.getElementById("postsList");
-const postInput = document.getElementById("postInput");
-const createPostBtn = document.getElementById("createPostBtn");
-const photoInput = document.getElementById("photoInput");
-const photoPreview = document.getElementById("photoPreview");
-
-const profileSection = document.getElementById("profileSection");
-const feedSection = document.getElementById("feedSection");
-const storiesSection = document.getElementById("storiesSection");
-const composer = document.querySelector(".composer");
-
-let selectedPhotoURL = null;
-
-
-// =================================
-// SÉCURITÉ DU TEXTE
-// =================================
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, character => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[character]);
-}
-
-
-// =================================
-// AFFICHER LES STORIES
-// =================================
-
 function renderStories() {
+  const storiesList = document.getElementById("storiesList");
   if (!storiesList) return;
 
-  stories[0].name = "Votre story";
   stories[0].initials = getInitials(profile.name);
 
   storiesList.innerHTML = stories.map(story => `
@@ -151,145 +87,187 @@ function renderStories() {
 
 
 // =================================
-// AFFICHER UNE PUBLICATION
+// PUBLICATIONS ET SAUVEGARDE
 // =================================
 
-function createPostHTML(post) {
-  return `
-    <article class="post-card">
+const defaultPosts = [
+  {
+    id: 1,
+    name: "Sarah Johnson",
+    initials: "SA",
+    time: "Il y a 15 min",
+    text: "Profiter des petits moments de bonheur. ✨💙",
+    image: null,
+    likes: 24,
+    liked: false,
+    comments: 5,
+    commentsList: [],
+    isOwn: false
+  },
+  {
+    id: 2,
+    name: "Kevin Mensah",
+    initials: "KE",
+    time: "Il y a 1 h",
+    text: "Bienvenue sur DreamLife ! Un nouvel espace pour partager, découvrir et s'inspirer. 🚀",
+    image: null,
+    likes: 42,
+    liked: false,
+    comments: 8,
+    commentsList: [],
+    isOwn: false
+  }
+];
 
-      <div class="post-header">
-        <div class="post-avatar">
-          ${escapeHTML(post.initials)}
-        </div>
+function loadPosts() {
+  try {
+    const saved = localStorage.getItem("dreamlife_posts");
 
-        <div class="post-user">
-          <strong>${escapeHTML(post.name)}</strong>
-          <span>${escapeHTML(post.time)}</span>
-        </div>
+    if (!saved) return defaultPosts.map(post => ({ ...post }));
 
-        <button class="more-btn" aria-label="Plus">•••</button>
-      </div>
+    const parsed = JSON.parse(saved);
+    if (!Array.isArray(parsed)) return defaultPosts.map(post => ({ ...post }));
 
-      ${post.text ? `
-        <p class="post-text">${escapeHTML(post.text)}</p>
-      ` : ""}
-
-      ${post.image ? `
-        <img
-          src="${escapeHTML(post.image)}"
-          alt="Photo publiée"
-          class="post-image"
-          loading="lazy"
-        >
-      ` : ""}
-
-      <div class="post-stats">
-        <span>💜 ${post.likes} J'aime</span>
-        <span>${post.comments} commentaires</span>
-      </div>
-
-      <div class="post-actions">
-
-        <button
-          class="${post.liked ? "liked" : ""}"
-          data-like="${post.id}"
-        >
-          ${post.liked ? "💜 J'aime" : "♡ J'aime"}
-        </button>
-
-        <button data-comment="${post.id}">
-          ▢ Commenter
-        </button>
-
-        <button data-share="${post.id}">
-          ↗ Partager
-        </button>
-
-      </div>
-    </article>
-  `;
+    return parsed.map(post => ({
+      ...post,
+      commentsList: Array.isArray(post.commentsList) ? post.commentsList : [],
+      // Les anciennes URL blob ne fonctionnent pas après actualisation.
+      image: typeof post.image === "string" && post.image.startsWith("blob:")
+        ? null
+        : post.image
+    }));
+  } catch (error) {
+    console.warn("Impossible de charger les publications.");
+    return defaultPosts.map(post => ({ ...post }));
+  }
 }
+
+let posts = loadPosts();
+
+function savePosts() {
+  try {
+    localStorage.setItem("dreamlife_posts", JSON.stringify(posts));
+    return true;
+  } catch (error) {
+    alert("Le stockage de DreamLife est plein. Supprime certaines publications ou utilise une photo plus légère.");
+    return false;
+  }
+}
+
+
+// =================================
+// ÉLÉMENTS PRINCIPAUX
+// =================================
+
+const postsList = document.getElementById("postsList");
+const postInput = document.getElementById("postInput");
+const createPostBtn = document.getElementById("createPostBtn");
+const photoInput = document.getElementById("photoInput");
+const photoPreview = document.getElementById("photoPreview");
+
+const profileSection = document.getElementById("profileSection");
+const feedSection = document.getElementById("feedSection");
+const storiesSection = document.getElementById("storiesSection");
+const composer = document.querySelector(".composer");
+
+let selectedPhotoFile = null;
+let selectedPhotoURL = null;
 
 
 // =================================
 // AFFICHER LES PUBLICATIONS
 // =================================
 
+function createPostHTML(post) {
+  return `
+    <article class="post-card">
+      <div class="post-header">
+        <div class="post-avatar">${escapeHTML(post.initials)}</div>
+        <div class="post-user">
+          <strong>${escapeHTML(post.name)}</strong>
+          <span>${escapeHTML(post.time)}</span>
+        </div>
+        <button class="more-btn" aria-label="Plus">•••</button>
+      </div>
+
+      ${post.text ? `<p class="post-text">${escapeHTML(post.text)}</p>` : ""}
+
+      ${post.image ? `
+        <img src="${escapeHTML(post.image)}"
+          alt="Photo publiée" class="post-image" loading="lazy">
+      ` : ""}
+
+      <div class="post-stats">
+        <span>💜 ${Number(post.likes) || 0} J'aime</span>
+        <span>${Number(post.comments) || 0} commentaires</span>
+      </div>
+
+      <div class="post-actions">
+        <button class="${post.liked ? "liked" : ""}" data-like="${post.id}">
+          ${post.liked ? "💜 J'aime" : "♡ J'aime"}
+        </button>
+        <button data-comment="${post.id}">▢ Commenter</button>
+        <button data-share="${post.id}">↗ Partager</button>
+      </div>
+    </article>
+  `;
+}
+
 function renderPosts() {
   if (postsList) {
     postsList.innerHTML = posts.map(createPostHTML).join("");
   }
-
   renderProfilePosts();
 }
 
-
-// =================================
-// PUBLICATIONS DU PROFIL
-// =================================
-
 function renderProfilePosts() {
-  const profilePostsList = document.getElementById("profilePostsList");
-  const profilePostsCount = document.getElementById("profilePostsCount");
-
+  const list = document.getElementById("profilePostsList");
+  const count = document.getElementById("profilePostsCount");
   const ownPosts = posts.filter(post => post.isOwn === true);
 
-  if (profilePostsCount) {
-    profilePostsCount.textContent = ownPosts.length;
-  }
-
-  if (!profilePostsList) return;
+  if (count) count.textContent = ownPosts.length;
+  if (!list) return;
 
   if (ownPosts.length === 0) {
-    profilePostsList.innerHTML = `
+    list.innerHTML = `
       <p style="text-align:center;color:#a5a5b0;padding:25px;">
-        Tu n'as pas encore publié.
-        Tes publications apparaîtront ici.
+        Tu n'as pas encore publié. Tes publications apparaîtront ici.
       </p>
     `;
     return;
   }
 
-  profilePostsList.innerHTML = ownPosts.map(createPostHTML).join("");
+  list.innerHTML = ownPosts.map(createPostHTML).join("");
 }
 
 
 // =================================
-// INFORMATIONS DU PROFIL
+// AFFICHER LE PROFIL
 // =================================
 
 function renderProfile() {
-  const profileName = document.getElementById("profileName");
-  const profileUsername = document.getElementById("profileUsername");
-  const profileBio = document.getElementById("profileBio");
-  const profileInitials = document.getElementById("profileInitials");
-  const profilePhoto = document.getElementById("profilePhoto");
+  const name = document.getElementById("profileName");
+  const username = document.getElementById("profileUsername");
+  const bio = document.getElementById("profileBio");
+  const initials = document.getElementById("profileInitials");
+  const photo = document.getElementById("profilePhoto");
 
-  if (profileName) {
-    profileName.textContent = profile.name;
+  if (name) name.textContent = profile.name;
+  if (username) username.textContent = "@" + profile.username;
+  if (bio) bio.textContent = profile.bio;
+
+  if (initials) {
+    initials.textContent = getInitials(profile.name);
+    initials.hidden = Boolean(profile.photo);
   }
 
-  if (profileUsername) {
-    profileUsername.textContent = "@" + profile.username;
-  }
-
-  if (profileBio) {
-    profileBio.textContent = profile.bio;
-  }
-
-  if (profileInitials) {
-    profileInitials.textContent = getInitials(profile.name);
-    profileInitials.hidden = Boolean(profile.photo);
-  }
-
-  if (profilePhoto) {
+  if (photo) {
     if (profile.photo) {
-      profilePhoto.src = profile.photo;
-      profilePhoto.hidden = false;
+      photo.src = profile.photo;
+      photo.hidden = false;
     } else {
-      profilePhoto.removeAttribute("src");
-      profilePhoto.hidden = true;
+      photo.removeAttribute("src");
+      photo.hidden = true;
     }
   }
 
@@ -299,16 +277,10 @@ function renderProfile() {
   if (followers) followers.textContent = profile.followers;
   if (following) following.textContent = profile.following;
 
-  // Le badge reste caché tant qu'une validation officielle
-  // par le système sécurisé DreamLife n'a pas été effectuée.
-  const verifiedBadge = document.getElementById("profileVerifiedBadge");
-
-  if (verifiedBadge) {
-    verifiedBadge.hidden = true;
-  }
+  const badge = document.getElementById("profileVerifiedBadge");
+  if (badge) badge.hidden = true;
 
   const composerAvatar = document.querySelector(".composer-avatar");
-
   if (composerAvatar) {
     composerAvatar.textContent = getInitials(profile.name);
     composerAvatar.style.backgroundImage = profile.photo
@@ -320,55 +292,54 @@ function renderProfile() {
 
   renderProfilePosts();
 }
+
+
 // =================================
 // MODIFIER LE PROFIL
 // =================================
 
-const editProfileBtn = document.getElementById("editProfileBtn");
+function editProfile() {
+  const newName = prompt("Quel est ton nom ?", profile.name);
+  if (newName === null) return;
 
-if (editProfileBtn) {
-  editProfileBtn.addEventListener("click", () => {
+  if (!newName.trim()) {
+    alert("Le nom ne peut pas être vide.");
+    return;
+  }
 
-    const newName = prompt("Quel est ton nom ?", profile.name);
-    if (newName === null) return;
+  const newUsername = prompt(
+    "Choisis ton nom d'utilisateur (sans @).",
+    profile.username
+  );
+  if (newUsername === null) return;
 
-    if (!newName.trim()) {
-      alert("Le nom ne peut pas être vide.");
-      return;
-    }
+  const cleanUsername = newUsername.trim()
+    .replace(/^@+/, "")
+    .replace(/\s+/g, "")
+    .toLowerCase();
 
-    const newUsername = prompt(
-      "Choisis ton nom d'utilisateur (sans @).",
-      profile.username
-    );
+  if (!cleanUsername) {
+    alert("Le nom d'utilisateur ne peut pas être vide.");
+    return;
+  }
 
-    if (newUsername === null) return;
+  const newBio = prompt("Écris ta biographie :", profile.bio);
+  if (newBio === null) return;
 
-    const cleanUsername = newUsername
-      .trim()
-      .replace(/^@+/, "")
-      .replace(/\s+/g, "")
-      .toLowerCase();
+  profile.name = newName.trim();
+  profile.username = cleanUsername;
+  profile.bio = newBio.trim();
 
-    if (!cleanUsername) {
-      alert("Le nom d'utilisateur ne peut pas être vide.");
-      return;
-    }
+  saveProfile();
+  renderProfile();
+  renderStories();
+  updateVerificationButton();
 
-    const newBio = prompt("Écris ta biographie :", profile.bio);
-    if (newBio === null) return;
-
-    profile.name = newName.trim();
-    profile.username = cleanUsername;
-    profile.bio = newBio.trim();
-
-    saveProfile();
-    renderProfile();
-    renderStories();
-
-    alert("Ton profil a été mis à jour !");
-  });
+  alert("Ton profil a été mis à jour !");
 }
+
+document.getElementById("editProfileBtn")
+  ?.addEventListener("click", editProfile);
 
 
 // =================================
@@ -376,11 +347,9 @@ if (editProfileBtn) {
 // =================================
 
 const profilePhotoInput = document.createElement("input");
-
 profilePhotoInput.type = "file";
 profilePhotoInput.accept = "image/*";
 profilePhotoInput.hidden = true;
-
 document.body.appendChild(profilePhotoInput);
 
 const profileAvatar = document.getElementById("profileAvatar");
@@ -388,15 +357,11 @@ const profileAvatar = document.getElementById("profileAvatar");
 if (profileAvatar) {
   profileAvatar.style.cursor = "pointer";
   profileAvatar.title = "Changer la photo de profil";
-
-  profileAvatar.addEventListener("click", () => {
-    profilePhotoInput.click();
-  });
+  profileAvatar.addEventListener("click", () => profilePhotoInput.click());
 }
 
 profilePhotoInput.addEventListener("change", () => {
   const file = profilePhotoInput.files[0];
-
   if (!file) return;
 
   if (!file.type.startsWith("image/")) {
@@ -422,8 +387,6 @@ profilePhotoInput.addEventListener("change", () => {
 
   reader.readAsDataURL(file);
 });
-
-
 // =================================
 // APERÇU PHOTO DE PUBLICATION
 // =================================
@@ -431,7 +394,6 @@ profilePhotoInput.addEventListener("change", () => {
 if (photoInput) {
   photoInput.addEventListener("change", () => {
     const file = photoInput.files[0];
-
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
@@ -440,24 +402,23 @@ if (photoInput) {
       return;
     }
 
-    if (selectedPhotoURL) {
-      URL.revokeObjectURL(selectedPhotoURL);
+    if (file.size > 1.5 * 1024 * 1024) {
+      alert("Pour conserver tes publications, choisis une photo de moins de 1,5 Mo.");
+      photoInput.value = "";
+      return;
     }
 
+    selectedPhotoFile = file;
+
+    if (selectedPhotoURL) URL.revokeObjectURL(selectedPhotoURL);
     selectedPhotoURL = URL.createObjectURL(file);
 
     if (photoPreview) {
+      photoPreview.hidden = false;
       photoPreview.innerHTML = `
-        <img
-          src="${selectedPhotoURL}"
+        <img src="${selectedPhotoURL}"
           alt="Aperçu de la photo"
-          style="
-            width:100%;
-            max-height:250px;
-            object-fit:cover;
-            border-radius:14px;
-          "
-        >
+          style="width:100%;max-height:250px;object-fit:cover;border-radius:14px;">
       `;
     }
   });
@@ -473,116 +434,124 @@ function createPost() {
 
   const text = postInput.value.trim();
 
-  if (!text && !selectedPhotoURL) {
+  if (!text && !selectedPhotoFile) {
     alert("Ajoute un texte ou une photo avant de publier.");
     return;
   }
 
-  const newPost = {
-    id: Date.now(),
-    name: profile.name,
-    initials: getInitials(profile.name),
-    time: "À l'instant",
-    text: text,
-    image: selectedPhotoURL,
-    likes: 0,
-    liked: false,
-    comments: 0,
-    commentsList: [],
-    isOwn: true
-  };
+  const publish = imageData => {
+    const newPost = {
+      id: Date.now(),
+      name: profile.name,
+      initials: getInitials(profile.name),
+      time: "À l'instant",
+      text,
+      image: imageData || null,
+      likes: 0,
+      liked: false,
+      comments: 0,
+      commentsList: [],
+      isOwn: true
+    };
 
-  posts.unshift(newPost);
+    posts.unshift(newPost);
 
-  postInput.value = "";
-  selectedPhotoURL = null;
+    if (!savePosts()) {
+      posts.shift();
+      return;
+    }
 
-  if (photoInput) photoInput.value = "";
-  if (photoPreview) photoPreview.innerHTML = "";
+    postInput.value = "";
+    selectedPhotoFile = null;
 
-  renderPosts();
-  showPage("home");
+    if (selectedPhotoURL) {
+      URL.revokeObjectURL(selectedPhotoURL);
+      selectedPhotoURL = null;
+    }
 
-  if (postsList) {
-    postsList.scrollIntoView({
+    if (photoInput) photoInput.value = "";
+    if (photoPreview) {
+      photoPreview.innerHTML = "";
+      photoPreview.hidden = false;
+    }
+
+    renderPosts();
+    showPage("home");
+
+    postsList?.scrollIntoView({
       behavior: "smooth",
       block: "start"
     });
+  };
+
+  if (selectedPhotoFile) {
+    const reader = new FileReader();
+
+    reader.onload = () => publish(reader.result);
+    reader.onerror = () => alert("Impossible de lire cette photo.");
+
+    reader.readAsDataURL(selectedPhotoFile);
+  } else {
+    publish(null);
   }
 }
 
-if (createPostBtn) {
-  createPostBtn.addEventListener("click", createPost);
-}
+createPostBtn?.addEventListener("click", createPost);
 
-if (postInput) {
-  postInput.addEventListener("keydown", event => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      createPost();
-    }
-  });
-}
+postInput?.addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    createPost();
+  }
+});
 
 
 // =================================
 // CERTIFICATION DREAMLIFE
 // =================================
 
-const requestVerificationBtn = document.getElementById("requestVerificationBtn");
-const verificationModal = document.getElementById("verificationModal");
-const closeVerificationBtn = document.getElementById("closeVerificationBtn");
-const verificationForm = document.getElementById("verificationForm");
+const requestVerificationBtn =
+  document.getElementById("requestVerificationBtn");
+const verificationModal =
+  document.getElementById("verificationModal");
+const closeVerificationBtn =
+  document.getElementById("closeVerificationBtn");
+const verificationForm =
+  document.getElementById("verificationForm");
 
-const verificationFullName = document.getElementById("verificationFullName");
-const verificationUsername = document.getElementById("verificationUsername");
-const verificationReason = document.getElementById("verificationReason");
-
-
-// Récupérer les demandes enregistrées sur cet appareil.
+const verificationFullName =
+  document.getElementById("verificationFullName");
+const verificationUsername =
+  document.getElementById("verificationUsername");
+const verificationReason =
+  document.getElementById("verificationReason");
 
 function getVerificationRequests() {
   try {
-    const savedRequests = localStorage.getItem("dreamlife_verification_requests");
-
-    return savedRequests ? JSON.parse(savedRequests) : [];
+    return JSON.parse(
+      localStorage.getItem("dreamlife_verification_requests") || "[]"
+    );
   } catch (error) {
-    console.warn("Impossible de charger les demandes de certification.");
     return [];
   }
 }
 
-
-// Vérifier si une demande est déjà en attente.
-
 function hasPendingVerificationRequest() {
-  const requests = getVerificationRequests();
-
-  return requests.some(request =>
+  return getVerificationRequests().some(request =>
     request.username === profile.username &&
     request.status === "pending"
   );
 }
 
-
-// Actualiser le bouton de certification.
-
 function updateVerificationButton() {
   if (!requestVerificationBtn) return;
 
   const pending = hasPendingVerificationRequest();
-
   requestVerificationBtn.disabled = pending;
-
-  if (pending) {
-    requestVerificationBtn.textContent = "Demande en attente";
-  } else {
-    requestVerificationBtn.textContent = "Demander la certification";
-  }
+  requestVerificationBtn.textContent = pending
+    ? "Demande en attente"
+    : "Demander la certification";
 }
-
-
-// Ouvrir la fenêtre.
 
 function openVerificationModal() {
   if (!verificationModal) return;
@@ -601,62 +570,39 @@ function openVerificationModal() {
   verificationModal.classList.add("active");
 }
 
-
-// Fermer la fenêtre.
-
 function closeVerificationModal() {
   if (!verificationModal) return;
-
   verificationModal.classList.remove("active");
   verificationModal.hidden = true;
 }
 
+closeVerificationBtn?.addEventListener("click", closeVerificationModal);
 
-// Bouton de fermeture.
-
-if (closeVerificationBtn) {
-  closeVerificationBtn.addEventListener("click", closeVerificationModal);
-}
-
-
-// Fermer en cliquant à l'extérieur de la fenêtre.
-
-if (verificationModal) {
-  verificationModal.addEventListener("click", event => {
-    if (event.target === verificationModal) {
-      closeVerificationModal();
-    }
-  });
-}
+verificationModal?.addEventListener("click", event => {
+  if (event.target === verificationModal) closeVerificationModal();
+});
 
 
 // =================================
 // MENU À TROIS POINTS DU PROFIL
 // =================================
 
-const profileMoreMenu = document.querySelector(".profile-more-menu");
-const shareProfileBtn = document.getElementById("shareProfileBtn");
-const copyProfileLinkBtn = document.getElementById("copyProfileLinkBtn");
-const profileSettingsBtn = document.getElementById("profileSettingsBtn");
-
-
-// Fermer le menu après avoir choisi une option.
+const profileMoreMenu =
+  document.querySelector(".profile-more-menu");
+const shareProfileBtn =
+  document.getElementById("shareProfileBtn");
+const copyProfileLinkBtn =
+  document.getElementById("copyProfileLinkBtn");
+const profileSettingsBtn =
+  document.getElementById("profileSettingsBtn");
 
 function closeProfileMoreMenu() {
-  if (profileMoreMenu) {
-    profileMoreMenu.open = false;
-  }
+  if (profileMoreMenu) profileMoreMenu.open = false;
 }
-
-
-// Obtenir le lien du profil actuel.
 
 function getProfileLink() {
   return window.location.href;
 }
-
-
-// Copier un texte dans le presse-papiers.
 
 async function copyToClipboard(text) {
   try {
@@ -666,16 +612,13 @@ async function copyToClipboard(text) {
     }
 
     const temporaryInput = document.createElement("textarea");
-
     temporaryInput.value = text;
     temporaryInput.style.position = "fixed";
     temporaryInput.style.opacity = "0";
-
     document.body.appendChild(temporaryInput);
     temporaryInput.select();
 
     const copied = document.execCommand("copy");
-
     temporaryInput.remove();
 
     return copied;
@@ -684,140 +627,206 @@ async function copyToClipboard(text) {
   }
 }
 
+requestVerificationBtn?.addEventListener("click", () => {
+  closeProfileMoreMenu();
+  openVerificationModal();
+});
 
-// Demander la certification depuis le menu.
+shareProfileBtn?.addEventListener("click", async () => {
+  closeProfileMoreMenu();
 
-if (requestVerificationBtn) {
-  requestVerificationBtn.addEventListener("click", () => {
-    closeProfileMoreMenu();
-    openVerificationModal();
-  });
-}
+  const link = getProfileLink();
 
-
-// Partager le profil.
-
-if (shareProfileBtn) {
-  shareProfileBtn.addEventListener("click", async () => {
-    closeProfileMoreMenu();
-
-    const profileLink = getProfileLink();
-
-    const shareData = {
-      title: "Profil DreamLife de " + profile.name,
-      text: "Découvre mon profil sur DreamLife !",
-      url: profileLink
-    };
-
-    if (navigator.share) {
-      try {
-        await navigator.share(shareData);
-      } catch (error) {
-        if (error.name !== "AbortError") {
-          alert("Le partage n'a pas pu être effectué.");
-        }
-      }
-    } else {
-      const copied = await copyToClipboard(profileLink);
-
-      if (copied) {
-        alert("Lien du profil copié ! Tu peux maintenant le partager.");
-      } else {
-        alert("Impossible de partager le profil sur cet appareil.");
-      }
-    }
-  });
-}
-
-
-// Copier le lien du profil.
-
-if (copyProfileLinkBtn) {
-  copyProfileLinkBtn.addEventListener("click", async () => {
-    closeProfileMoreMenu();
-
-    const copied = await copyToClipboard(getProfileLink());
-
-    if (copied) {
-      alert("Le lien de ton profil a été copié !");
-    } else {
-      alert("Impossible de copier le lien. Réessaie.");
-    }
-  });
-}
-
-
-// Paramètres du profil.
-
-if (profileSettingsBtn) {
-  profileSettingsBtn.addEventListener("click", () => {
-    closeProfileMoreMenu();
-
-    alert("Les paramètres du profil DreamLife seront bientôt disponibles.");
-  });
-}
-
-
-// Envoyer la demande de certification.
-
-if (verificationForm) {
-  verificationForm.addEventListener("submit", event => {
-    event.preventDefault();
-
-    const fullName = verificationFullName?.value.trim() || "";
-    const username = verificationUsername?.value
-      .trim()
-      .replace(/^@+/, "")
-      .toLowerCase() || "";
-
-    const reason = verificationReason?.value.trim() || "";
-
-    if (!fullName || !username || !reason) {
-      alert("Remplis tous les champs avant d'envoyer ta demande.");
-      return;
-    }
-
-    if (hasPendingVerificationRequest()) {
-      alert("Tu as déjà une demande de certification en attente.");
-      updateVerificationButton();
-      closeVerificationModal();
-      return;
-    }
-
-    const requests = getVerificationRequests();
-
-    const newRequest = {
-      id: Date.now(),
-      fullName: fullName,
-      username: username,
-      reason: reason,
-      status: "pending",
-      submittedAt: new Date().toISOString()
-    };
-
-    requests.push(newRequest);
-
+  if (navigator.share) {
     try {
-      localStorage.setItem(
-        "dreamlife_verification_requests",
-        JSON.stringify(requests)
-      );
+      await navigator.share({
+        title: "Profil DreamLife de " + profile.name,
+        text: "Découvre mon profil sur DreamLife !",
+        url: link
+      });
     } catch (error) {
-      alert("Impossible d'enregistrer ta demande sur cet appareil.");
-      return;
+      if (error.name !== "AbortError") {
+        alert("Le partage n'a pas pu être effectué.");
+      }
     }
+  } else {
+    const copied = await copyToClipboard(link);
+    alert(copied
+      ? "Lien du profil copié ! Tu peux maintenant le partager."
+      : "Impossible de partager le profil sur cet appareil.");
+  }
+});
 
-    verificationForm.reset();
+copyProfileLinkBtn?.addEventListener("click", async () => {
+  closeProfileMoreMenu();
 
-    closeVerificationModal();
+  const copied = await copyToClipboard(getProfileLink());
+
+  alert(copied
+    ? "Le lien de ton profil a été copié !"
+    : "Impossible de copier le lien. Réessaie.");
+});
+
+
+// =================================
+// ENVOYER UNE DEMANDE DE CERTIFICATION
+// =================================
+
+verificationForm?.addEventListener("submit", event => {
+  event.preventDefault();
+
+  const fullName = verificationFullName?.value.trim() || "";
+  const username = verificationUsername?.value
+    .trim()
+    .replace(/^@+/, "")
+    .toLowerCase() || "";
+  const reason = verificationReason?.value.trim() || "";
+
+  if (!fullName || !username || !reason) {
+    alert("Remplis tous les champs avant d'envoyer ta demande.");
+    return;
+  }
+
+  if (hasPendingVerificationRequest()) {
+    alert("Tu as déjà une demande de certification en attente.");
     updateVerificationButton();
+    closeVerificationModal();
+    return;
+  }
 
-    alert(
-      "Ta demande a été enregistrée sur cet appareil. " +
-      "Elle n'a pas encore été transmise à l'équipe DreamLife."
-    );
+  const requests = getVerificationRequests();
+
+  requests.push({
+    id: Date.now(),
+    fullName,
+    username,
+    reason,
+    status: "pending",
+    submittedAt: new Date().toISOString()
   });
+
+  try {
+    localStorage.setItem(
+      "dreamlife_verification_requests",
+      JSON.stringify(requests)
+    );
+  } catch (error) {
+    alert("Impossible d'enregistrer ta demande sur cet appareil.");
+    return;
+  }
+
+  verificationForm.reset();
+  closeVerificationModal();
+  updateVerificationButton();
+
+  alert(
+    "Ta demande a été enregistrée sur cet appareil. " +
+    "Elle n'a pas encore été transmise à l'équipe DreamLife."
+  );
+});
+
+
+// =================================
+// PARAMÈTRES DU PROFIL
+// =================================
+
+const settingsModal =
+  document.getElementById("profileSettingsModal");
+const closeSettingsBtn =
+  document.getElementById("closeProfileSettingsBtn");
+const visibilitySelect =
+  document.getElementById("profileVisibility");
+const notificationsToggle =
+  document.getElementById("profileNotificationsToggle");
+const saveSettingsBtn =
+  document.getElementById("saveProfileSettingsBtn");
+const settingsEditProfileBtn =
+  document.getElementById("settingsEditProfileBtn");
+
+const defaultSettings = {
+  visibility: "public",
+  notifications: true
+};
+
+let profileSettings = { ...defaultSettings };
+
+function loadSettings() {
+  try {
+    const saved = localStorage.getItem("dreamlife_profile_settings");
+
+    if (saved) {
+      profileSettings = {
+        ...defaultSettings,
+        ...JSON.parse(saved)
+      };
+    }
+  } catch (error) {
+    console.warn("Impossible de charger les paramètres.");
+  }
 }
+
+function showSettingsValues() {
+  if (visibilitySelect) {
+    visibilitySelect.value = profileSettings.visibility;
+  }
+
+  if (notificationsToggle) {
+    notificationsToggle.checked = profileSettings.notifications;
+  }
+}
+
+function openSettings() {
+  if (!settingsModal) {
+    alert("La fenêtre des paramètres est introuvable dans index.html.");
+    return;
+  }
+
+  showSettingsValues();
+  settingsModal.hidden = false;
+  settingsModal.classList.add("active");
+}
+
+function closeSettings() {
+  if (!settingsModal) return;
+  settingsModal.classList.remove("active");
+  settingsModal.hidden = true;
+}
+
+profileSettingsBtn?.addEventListener("click", () => {
+  closeProfileMoreMenu();
+  openSettings();
+});
+
+closeSettingsBtn?.addEventListener("click", closeSettings);
+
+settingsModal?.addEventListener("click", event => {
+  if (event.target === settingsModal) closeSettings();
+});
+
+settingsEditProfileBtn?.addEventListener("click", () => {
+  closeSettings();
+  editProfile();
+});
+
+saveSettingsBtn?.addEventListener("click", () => {
+  profileSettings.visibility =
+    visibilitySelect?.value === "private" ? "private" : "public";
+
+  profileSettings.notifications =
+    notificationsToggle ? notificationsToggle.checked : true;
+
+  try {
+    localStorage.setItem(
+      "dreamlife_profile_settings",
+      JSON.stringify(profileSettings)
+    );
+
+    closeSettings();
+    alert("Tes paramètres ont été enregistrés !");
+  } catch (error) {
+    alert("Impossible d'enregistrer tes paramètres.");
+  }
+});
 // =================================
 // COMMENTAIRES
 // =================================
@@ -836,9 +845,9 @@ function renderComments() {
   const post = posts.find(item => item.id === activePostId);
   if (!post) return;
 
-  if (!post.commentsList) {
-    post.commentsList = [];
-  }
+  post.commentsList = Array.isArray(post.commentsList)
+    ? post.commentsList
+    : [];
 
   if (post.commentsList.length === 0) {
     commentsList.innerHTML = `
@@ -866,15 +875,11 @@ function openComments(postId) {
   }
 
   renderComments();
-
-  if (commentInput) commentInput.focus();
+  commentInput?.focus();
 }
 
 function closeComments() {
-  if (commentsModal) {
-    commentsModal.classList.remove("active");
-  }
-
+  commentsModal?.classList.remove("active");
   activePostId = null;
 
   if (commentInput) commentInput.value = "";
@@ -893,46 +898,42 @@ function sendComment() {
   const post = posts.find(item => item.id === activePostId);
   if (!post) return;
 
-  if (!post.commentsList) {
+  if (!Array.isArray(post.commentsList)) {
     post.commentsList = [];
   }
 
   post.commentsList.push({
     name: profile.name,
-    text: text
+    text
   });
 
   post.comments = post.commentsList.length;
-  commentInput.value = "";
 
+  if (!savePosts()) {
+    post.commentsList.pop();
+    post.comments = post.commentsList.length;
+    return;
+  }
+
+  commentInput.value = "";
   renderComments();
   renderPosts();
 }
 
-if (sendCommentBtn) {
-  sendCommentBtn.addEventListener("click", sendComment);
-}
+sendCommentBtn?.addEventListener("click", sendComment);
 
-if (commentInput) {
-  commentInput.addEventListener("keydown", event => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      sendComment();
-    }
-  });
-}
+commentInput?.addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    sendComment();
+  }
+});
 
-if (closeCommentsBtn) {
-  closeCommentsBtn.addEventListener("click", closeComments);
-}
+closeCommentsBtn?.addEventListener("click", closeComments);
 
-if (commentsModal) {
-  commentsModal.addEventListener("click", event => {
-    if (event.target === commentsModal) {
-      closeComments();
-    }
-  });
-}
+commentsModal?.addEventListener("click", event => {
+  if (event.target === commentsModal) closeComments();
+});
 
 
 // =================================
@@ -953,8 +954,20 @@ function handlePostActions(event) {
     );
 
     if (post) {
+      const previousLiked = post.liked;
+      const previousLikes = post.likes;
+
       post.liked = !post.liked;
-      post.likes += post.liked ? 1 : -1;
+      post.likes = Math.max(
+        0,
+        (Number(post.likes) || 0) + (post.liked ? 1 : -1)
+      );
+
+      if (!savePosts()) {
+        post.liked = previousLiked;
+        post.likes = previousLikes;
+      }
+
       renderPosts();
     }
   }
@@ -976,27 +989,23 @@ function handlePostActions(event) {
     if (navigator.share) {
       navigator.share({
         title: "DreamLife",
-        text: shareText
+        text: shareText,
+        url: getProfileLink()
       }).catch(() => {});
-    } else if (navigator.clipboard) {
-      navigator.clipboard.writeText(shareText)
-        .then(() => alert("Publication copiée !"))
-        .catch(() => alert("Impossible de copier cette publication."));
     } else {
-      alert("Le partage n'est pas disponible sur cet appareil.");
+      copyToClipboard(shareText).then(copied => {
+        alert(copied
+          ? "Publication copiée !"
+          : "Impossible de copier cette publication.");
+      });
     }
   }
 }
 
-if (postsList) {
-  postsList.addEventListener("click", handlePostActions);
-}
+postsList?.addEventListener("click", handlePostActions);
 
-const profilePostsList = document.getElementById("profilePostsList");
-
-if (profilePostsList) {
-  profilePostsList.addEventListener("click", handlePostActions);
-}
+document.getElementById("profilePostsList")
+  ?.addEventListener("click", handlePostActions);
 
 
 // =================================
@@ -1019,12 +1028,12 @@ function showPage(page) {
     );
   });
 
-  if (showProfile) {
-    renderProfile();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  } else {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  if (showProfile) renderProfile();
+
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth"
+  });
 }
 
 document.querySelectorAll(".nav-item").forEach(button => {
@@ -1070,7 +1079,11 @@ document.getElementById("searchBtn")?.addEventListener("click", () => {
 // =================================
 
 document.getElementById("notificationBtn")?.addEventListener("click", () => {
-  alert("Vous n'avez pas encore de notifications.");
+  if (profileSettings.notifications) {
+    alert("Vous n'avez pas encore de notifications.");
+  } else {
+    alert("Les notifications sont désactivées dans tes paramètres.");
+  }
 });
 
 
@@ -1078,8 +1091,10 @@ document.getElementById("notificationBtn")?.addEventListener("click", () => {
 // INITIALISATION
 // =================================
 
+loadSettings();
 renderStories();
 renderPosts();
 renderProfile();
+showSettingsValues();
 updateVerificationButton();
 showPage("home");
