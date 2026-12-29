@@ -139,24 +139,67 @@
 
           </div>
 
-          <button id="editProfileBtn" class="edit-profile-btn">
-            Modifier le profil
-          </button>
+          <!-- ACTIONS DU PROFIL -->
+          <div class="profile-actions">
 
-          <!-- DEMANDE DE CERTIFICATION -->
-          <button
-            id="requestVerificationBtn"
-            class="verification-request-btn"
-          >
-            <svg viewBox="0 0 24 24" width="19" height="19"
-                 fill="none" stroke="currentColor"
-                 stroke-width="2" stroke-linecap="round"
-                 stroke-linejoin="round">
-              <path d="M12 2.5l2.5 1.7 3-.1 1.2 2.7 2.6 1.5-.5 3 1 2.8-2.1 2.2-.7 2.9-2.9.6-2.1 2.1-2.8-1-2.8 1-2.1-2.1-2.9-.6-.7-2.9-2.1-2.2 1-2.8-.5-3 2.6-1.5 1.2-2.7 3 .1z"/>
-              <path d="m8 12.2 2.5 2.5 5.5-5.5"/>
-            </svg>
-            Demander la certification
-          </button>
+            <button id="editProfileBtn" class="edit-profile-btn">
+              Modifier le profil
+            </button>
+
+            <!-- MENU TROIS POINTS -->
+            <details class="profile-more-menu">
+
+              <summary
+                class="profile-more-trigger"
+                aria-label="Plus d'options du profil"
+                title="Plus d'options"
+              >
+                ⋮
+              </summary>
+
+              <div class="profile-more-dropdown">
+
+                <button
+                  type="button"
+                  id="requestVerificationBtn"
+                  class="profile-menu-option"
+                >
+                  <span>✓</span>
+                  Demander la certification
+                </button>
+
+                <button
+                  type="button"
+                  id="shareProfileBtn"
+                  class="profile-menu-option"
+                >
+                  <span>↗</span>
+                  Partager le profil
+                </button>
+
+                <button
+                  type="button"
+                  id="copyProfileLinkBtn"
+                  class="profile-menu-option"
+                >
+                  <span>▢</span>
+                  Copier le lien du profil
+                </button>
+
+                <button
+                  type="button"
+                  id="profileSettingsBtn"
+                  class="profile-menu-option"
+                >
+                  <span>⚙</span>
+                  Paramètres du profil
+                </button>
+
+              </div>
+
+            </details>
+
+          </div>
 
           <p class="verification-free-text">
             Certification officielle et entièrement gratuite.
