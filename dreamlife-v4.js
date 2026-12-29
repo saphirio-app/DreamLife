@@ -109,6 +109,31 @@ async function fetchProfiles(ids) {
   return new Map(data.map(row => [row.id, row]));
 }
 
+const POST_FIELDS = "id, user_id, content, image_url, created_at, post_likes(user_id), comments(id)";
+let memberPosts = [];
+let memberId = null;
+
+function toPost(row, authors, userId) {
+  const author = authors.get(row.user_id);
+  const name = author?.full_name || author?.username || "Membre DreamLife";
+
+  return {
+    id: row.id,
+    authorId: row.user_id,
+    name,
+    verified: author?.is_verified,
+    initials: getInitials(name),
+    avatar: author?.avatar_url || "",
+    time: formatTime(row.created_at),
+    text: row.content || "",
+    image: row.image_url,
+    likes: row.post_likes.length,
+    liked: row.post_likes.some(like => like.user_id === userId),
+    comments: row.comments.length,
+    isOwn: row.user_id === userId
+  };
+}
+
 async function loadPosts() {
   const userId = currentUser?.id;
   if (!userId) return;
@@ -116,7 +141,7 @@ async function loadPosts() {
   try {
     const { data, error } = await supabaseClient
       .from("posts")
-      .select("id, user_id, content, image_url, created_at, post_likes(user_id), comments(id)")
+      .select(POST_FIELDS)
       .order("created_at", { ascending: false })
       .limit(50);
 
@@ -125,25 +150,7 @@ async function loadPosts() {
     const authors = await fetchProfiles(data.map(row => row.user_id));
     if (currentUser?.id !== userId) return;
 
-    posts = data.map(row => {
-      const author = authors.get(row.user_id);
-      const name = author?.full_name || author?.username || "Membre DreamLife";
-
-      return {
-        id: row.id,
-        name,
-        verified: author?.is_verified,
-        initials: getInitials(name),
-        avatar: author?.avatar_url || "",
-        time: formatTime(row.created_at),
-        text: row.content || "",
-        image: row.image_url,
-        likes: row.post_likes.length,
-        liked: row.post_likes.some(like => like.user_id === userId),
-        comments: row.comments.length,
-        isOwn: row.user_id === userId
-      };
-    });
+    posts = data.map(row => toPost(row, authors, userId));
     feedMessage = "Aucune publication pour le moment. Sois le premier à publier !";
   } catch (error) {
     console.error(error);
@@ -151,6 +158,7 @@ async function loadPosts() {
   }
 
   renderPosts();
+  if (memberId) await loadMemberPosts(memberId);
 }
 
 // Réduit les photos du téléphone avant l'envoi
@@ -216,10 +224,10 @@ function createPostHTML(post) {
   return `
     <article class="post-card">
       <div class="post-header">
-        <div class="post-avatar" style="overflow:hidden">${post.avatar
+        <div class="post-avatar" data-profile="${post.authorId}" style="overflow:hidden;cursor:pointer">${post.avatar
           ? `<img src="${escapeHTML(post.avatar)}" alt="" style="width:100%;height:100%;object-fit:cover">`
           : escapeHTML(post.initials)}</div>
-        <div class="post-user">
+        <div class="post-user" data-profile="${post.authorId}" style="cursor:pointer">
           <strong>${escapeHTML(post.name)}${checkHTML(post.verified)}</strong>
           <span>${escapeHTML(post.time)}</span>
         </div>
@@ -891,7 +899,7 @@ async function renderComments() {
     commentsList.innerHTML = data.length
       ? data.map(row => `
         <div class="comment-item">
-          <strong>${escapeHTML(authors.get(row.user_id)?.full_name || "Membre DreamLife")}</strong>
+          <strong data-profile="${row.user_id}" style="cursor:pointer">${escapeHTML(authors.get(row.user_id)?.full_name || "Membre DreamLife")}</strong>
           <p>${escapeHTML(row.content)}</p>
         </div>
       `).join("")
@@ -971,6 +979,9 @@ commentsModal?.addEventListener("click", event => {
 // LIKES, COMMENTAIRES ET PARTAGES
 // =================================
 
+const findPost = id =>
+  memberPosts.find(item => item.id === id) || posts.find(item => item.id === id);
+
 async function handlePostActions(event) {
   const target = event.target;
   if (!(target instanceof Element)) return;
@@ -982,7 +993,7 @@ async function handlePostActions(event) {
   const deleteButton = target.closest("[data-delete]");
 
   if (likeButton && currentUser) {
-    const post = posts.find(item => item.id === likeButton.dataset.like);
+    const post = findPost(likeButton.dataset.like);
     if (!post || post.busy) return;
     post.busy = true;
 
@@ -1023,9 +1034,7 @@ async function handlePostActions(event) {
   }
 
   if (shareButton) {
-    const post = posts.find(
-      item => item.id === shareButton.dataset.share
-    );
+    const post = findPost(shareButton.dataset.share);
 
     if (!post) return;
 
@@ -1129,12 +1138,17 @@ document.body.appendChild(panel);
 const panelBody = panel.querySelector("#panelBody");
 
 function openPanel(title, html) {
+  delete panel.querySelector("#panelTitle").dataset.profile;
+  memberId = null;
+  panel.scrollTop = 0;
   panel.querySelector("#panelTitle").textContent = title;
   panelBody.innerHTML = html;
   panel.hidden = false;
 }
 
 function closePanel() {
+  memberId = null;
+  memberPosts = [];
   panel.hidden = true;
   panelBody.innerHTML = "";
 }
@@ -1188,17 +1202,149 @@ async function loadMembers(term) {
 
   const followed = new Set(follows.data.map(row => row.following_id));
 
-  list.innerHTML = members.data.length ? members.data.map(member => {
-    const name = member.full_name || member.username || "Membre DreamLife";
-    const isFollowed = followed.has(member.id);
-    return `
-      <div style="display:flex;align-items:center;gap:10px;padding:10px 0">
-        ${smallAvatar(member.avatar_url, name)}
-        <div style="flex:1"><strong>${escapeHTML(name)}</strong>${checkHTML(member.is_verified)}<br><small>@${escapeHTML(member.username || "")}</small></div>
-        <button data-follow="${member.id}" data-followed="${isFollowed ? 1 : ""}" style="${actionStyle}">${isFollowed ? "Abonné ✓" : "S'abonner"}</button>
-      </div>`;
-  }).join("") : note("Aucun membre trouvé.");
+  list.innerHTML = members.data.length
+    ? members.data.map(member => memberRow(member, followed)).join("")
+    : note("Aucun membre trouvé.");
 }
+
+function memberRow(member, followed) {
+  const name = member.full_name || member.username || "Membre DreamLife";
+  const isFollowed = followed.has(member.id);
+  return `
+    <div style="display:flex;align-items:center;gap:10px;padding:10px 0">
+      <div data-profile="${member.id}" style="display:flex;flex:1;align-items:center;gap:10px;cursor:pointer">
+        ${smallAvatar(member.avatar_url, name)}
+        <div><strong>${escapeHTML(name)}</strong>${checkHTML(member.is_verified)}<br><small>@${escapeHTML(member.username || "")}</small></div>
+      </div>
+      ${member.id === currentUser.id ? "" : `<button data-follow="${member.id}" data-followed="${isFollowed ? 1 : ""}" style="${actionStyle}">${isFollowed ? "Abonné ✓" : "S'abonner"}</button>`}
+    </div>`;
+}
+
+
+// =================================
+// PROFIL D'UN MEMBRE ET LISTES
+// =================================
+
+async function openProfile(userId) {
+  if (!currentUser || !userId) return;
+  closeComments();
+
+  if (userId === currentUser.id) {
+    closePanel();
+    showPage("profile");
+    return;
+  }
+
+  openPanel("Profil", note("Chargement..."));
+  memberId = userId;
+
+  const count = column => supabaseClient
+    .from("follows").select("*", { count: "exact", head: true }).eq(column, userId);
+
+  const [member, followers, following, mine] = await Promise.all([
+    supabaseClient.from("profiles")
+      .select("id, full_name, username, bio, avatar_url, is_verified")
+      .eq("id", userId).maybeSingle(),
+    count("following_id"),
+    count("follower_id"),
+    supabaseClient.from("follows").select("following_id")
+      .eq("follower_id", currentUser.id).eq("following_id", userId)
+  ]);
+  if (memberId !== userId) return;
+
+  if (member.error || !member.data) {
+    panelBody.innerHTML = note("Profil introuvable.");
+    return;
+  }
+
+  const row = member.data;
+  const name = row.full_name || row.username || "Membre DreamLife";
+  const isFollowed = Boolean(mine.data?.length);
+  const stat = (kind, total, label) => `<button data-list="${kind}" data-user="${userId}" style="background:none;border:0;color:#fff;font-size:15px"><strong>${total || 0}</strong><br>${label}</button>`;
+
+  panelBody.innerHTML = `
+    <div style="text-align:center">
+      <div style="width:90px;height:90px;margin:auto;border-radius:50%;background:#8055ff;display:flex;align-items:center;justify-content:center;font-size:28px">${avatarHTML(row.avatar_url, name)}</div>
+      <h3 style="margin:10px 0 0">${escapeHTML(name)}${checkHTML(row.is_verified)}</h3>
+      <p style="color:#a5a5b0;margin:4px">@${escapeHTML(row.username || "")}</p>
+      <p>${escapeHTML(row.bio || "")}</p>
+      <div style="display:flex;justify-content:center;gap:24px;margin:12px">
+        ${stat("followers", followers.count, "Abonnés")}
+        ${stat("following", following.count, "Abonnements")}
+      </div>
+      <button data-follow="${userId}" data-followed="${isFollowed ? 1 : ""}" style="${actionStyle}">${isFollowed ? "Abonné ✓" : "S'abonner"}</button>
+    </div>
+    <div id="memberPosts">${note("Chargement...")}</div>`;
+
+  await loadMemberPosts(userId);
+}
+
+async function loadMemberPosts(userId) {
+  const { data, error } = await supabaseClient
+    .from("posts").select(POST_FIELDS)
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  const list = panelBody.querySelector("#memberPosts");
+  if (!list || memberId !== userId) return;
+  if (error) {
+    list.innerHTML = note("Impossible de charger les publications.");
+    return;
+  }
+
+  const authors = await fetchProfiles([userId]);
+  memberPosts = data.map(row => toPost(row, authors, currentUser.id));
+  list.innerHTML = memberPosts.length
+    ? memberPosts.map(createPostHTML).join("")
+    : note("Aucune publication pour le moment.");
+}
+
+async function openList(userId, kind) {
+  if (!currentUser) return;
+  const followers = kind === "followers";
+  openPanel(followers ? "Abonnés" : "Abonnements", note("Chargement..."));
+  memberId = null;
+
+  try {
+    const wanted = followers ? "follower_id" : "following_id";
+    const links = await supabaseClient.from("follows").select(wanted)
+      .eq(followers ? "following_id" : "follower_id", userId);
+    if (links.error) throw links.error;
+
+    const people = await fetchProfiles(links.data.map(row => row[wanted]));
+    const mine = await supabaseClient.from("follows")
+      .select("following_id").eq("follower_id", currentUser.id);
+    if (mine.error) throw mine.error;
+
+    const followed = new Set(mine.data.map(row => row.following_id));
+    panelBody.innerHTML = people.size
+      ? [...people.values()].map(person => memberRow(person, followed)).join("")
+      : note(followers ? "Aucun abonné pour le moment." : "Aucun abonnement pour le moment.");
+  } catch (error) {
+    panelBody.innerHTML = note("Chargement impossible : " + error.message);
+  }
+}
+
+document.addEventListener("click", event => {
+  const person = event.target.closest("[data-profile]");
+  if (person) return openProfile(person.dataset.profile);
+
+  const list = event.target.closest("[data-list]");
+  if (list) openList(list.dataset.user, list.dataset.list);
+});
+
+[["profileFollowersCount", "followers"], ["profileFollowingCount", "following"]].forEach(([id, kind]) => {
+  const stat = document.getElementById(id)?.parentElement;
+  if (!stat) return;
+  stat.style.cursor = "pointer";
+  stat.addEventListener("click", () => openList(currentUser?.id, kind));
+});
+
+panelBody.addEventListener("click", handlePostActions);
+const commentsBox = document.getElementById("commentsModal");
+if (commentsBox) commentsBox.style.zIndex = "950";
+
 
 async function toggleFollow(button) {
   button.disabled = true;
@@ -1219,6 +1365,7 @@ async function toggleFollow(button) {
   button.dataset.followed = followed ? "" : "1";
   button.textContent = followed ? "S'abonner" : "Abonné ✓";
   await loadCounts();
+  if (memberId) await openProfile(memberId);
 }
 
 
@@ -1273,7 +1420,7 @@ async function openNotifications() {
       const actor = actors.get(row.actor_id);
       const name = actor?.full_name || "Un membre";
       return `
-        <div style="display:flex;gap:10px;padding:10px;border-radius:12px;background:${row.is_read ? "transparent" : "#1d1a2b"}">
+        <div data-profile="${row.actor_id || ""}" style="cursor:pointer;display:flex;gap:10px;padding:10px;border-radius:12px;background:${row.is_read ? "transparent" : "#1d1a2b"}">
           ${smallAvatar(actor?.avatar_url, name)}
           <div><strong>${escapeHTML(name)}</strong> ${labels[row.type] || ""}<br><small>${formatTime(row.created_at)}</small></div>
         </div>`;
@@ -1365,6 +1512,12 @@ function showStory(userId, index) {
       ${own ? `<button id="storyAdd" style="${actionStyle}">Ajouter</button>
                <button id="storyDelete" style="${actionStyle}">Supprimer</button>` : ""}
     </div>`);
+
+  if (!own) {
+    const title = panel.querySelector("#panelTitle");
+    title.dataset.profile = userId;
+    title.style.cursor = "pointer";
+  }
 
   panelBody.querySelector("#storyNext")?.addEventListener("click", () => showStory(userId, index + 1));
   panelBody.querySelector("#storyAdd")?.addEventListener("click", () => storyInput.click());
