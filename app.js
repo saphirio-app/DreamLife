@@ -2,6 +2,7 @@
 // DREAMLIFE - APPLICATION PRINCIPALE
 // PROFIL + PUBLICATIONS + INTERACTIONS
 // + DEMANDES DE CERTIFICATION
+// + MENU DU PROFIL
 // =================================
 
 
@@ -611,13 +612,6 @@ function closeVerificationModal() {
 }
 
 
-// Bouton d'ouverture.
-
-if (requestVerificationBtn) {
-  requestVerificationBtn.addEventListener("click", openVerificationModal);
-}
-
-
 // Bouton de fermeture.
 
 if (closeVerificationBtn) {
@@ -632,6 +626,134 @@ if (verificationModal) {
     if (event.target === verificationModal) {
       closeVerificationModal();
     }
+  });
+}
+
+
+// =================================
+// MENU À TROIS POINTS DU PROFIL
+// =================================
+
+const profileMoreMenu = document.querySelector(".profile-more-menu");
+const shareProfileBtn = document.getElementById("shareProfileBtn");
+const copyProfileLinkBtn = document.getElementById("copyProfileLinkBtn");
+const profileSettingsBtn = document.getElementById("profileSettingsBtn");
+
+
+// Fermer le menu après avoir choisi une option.
+
+function closeProfileMoreMenu() {
+  if (profileMoreMenu) {
+    profileMoreMenu.open = false;
+  }
+}
+
+
+// Obtenir le lien du profil actuel.
+
+function getProfileLink() {
+  return window.location.href;
+}
+
+
+// Copier un texte dans le presse-papiers.
+
+async function copyToClipboard(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+
+    const temporaryInput = document.createElement("textarea");
+
+    temporaryInput.value = text;
+    temporaryInput.style.position = "fixed";
+    temporaryInput.style.opacity = "0";
+
+    document.body.appendChild(temporaryInput);
+    temporaryInput.select();
+
+    const copied = document.execCommand("copy");
+
+    temporaryInput.remove();
+
+    return copied;
+  } catch (error) {
+    return false;
+  }
+}
+
+
+// Demander la certification depuis le menu.
+
+if (requestVerificationBtn) {
+  requestVerificationBtn.addEventListener("click", () => {
+    closeProfileMoreMenu();
+    openVerificationModal();
+  });
+}
+
+
+// Partager le profil.
+
+if (shareProfileBtn) {
+  shareProfileBtn.addEventListener("click", async () => {
+    closeProfileMoreMenu();
+
+    const profileLink = getProfileLink();
+
+    const shareData = {
+      title: "Profil DreamLife de " + profile.name,
+      text: "Découvre mon profil sur DreamLife !",
+      url: profileLink
+    };
+
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          alert("Le partage n'a pas pu être effectué.");
+        }
+      }
+    } else {
+      const copied = await copyToClipboard(profileLink);
+
+      if (copied) {
+        alert("Lien du profil copié ! Tu peux maintenant le partager.");
+      } else {
+        alert("Impossible de partager le profil sur cet appareil.");
+      }
+    }
+  });
+}
+
+
+// Copier le lien du profil.
+
+if (copyProfileLinkBtn) {
+  copyProfileLinkBtn.addEventListener("click", async () => {
+    closeProfileMoreMenu();
+
+    const copied = await copyToClipboard(getProfileLink());
+
+    if (copied) {
+      alert("Le lien de ton profil a été copié !");
+    } else {
+      alert("Impossible de copier le lien. Réessaie.");
+    }
+  });
+}
+
+
+// Paramètres du profil.
+
+if (profileSettingsBtn) {
+  profileSettingsBtn.addEventListener("click", () => {
+    closeProfileMoreMenu();
+
+    alert("Les paramètres du profil DreamLife seront bientôt disponibles.");
   });
 }
 
