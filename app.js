@@ -1476,3 +1476,109 @@ async function initializeDreamLifeAuth() {
 
 initializeDreamLifeAuth();
 
+// =============================================
+// DREAMLIFE - SYNCHRONISATION DES PROFILS
+// SUPABASE DATABASE
+// =============================================
+
+async function syncDreamLifeProfile(user) {
+  if (!user) return;
+
+  try {
+    const { data: existingProfile, error: readError } =
+      await supabaseClient
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .maybeSingle();
+
+    if (readError) throw readError;
+
+    if (existingProfile) {
+      profile.name = existingProfile.full_name || profile.name;
+      profile.username = existingProfile.username || profile.username;
+      profile.bio = existingProfile.bio || "";
+
+      originalSaveProfile();
+      renderProfile();
+      renderStories();
+
+      console.log("Profil DreamLife chargé depuis Supabase.");
+      return;
+    }
+
+    const newProfile = {
+      id: user.id,
+      username: profile.username,
+      full_name: profile.name,
+      bio: profile.bio,
+      avatar_url: null,
+      updated_at: new Date().toISOString()
+    };
+
+    const { error: insertError } = await supabaseClient
+      .from("profiles")
+      .insert(newProfile);
+
+    if (insertError) throw insertError;
+
+    console.log("Nouveau profil DreamLife créé dans Supabase.");
+
+  } catch (error) {
+    console.error("Erreur de synchronisation du profil :", error);
+    alert(
+      "Le profil n'a pas pu être synchronisé : " + error.message
+    );
+  }
+}
+
+// Conserver la sauvegarde locale existante
+const originalSaveProfile = saveProfile;
+
+// Sauvegarder localement et dans Supabase
+saveProfile = function () {
+  originalSaveProfile();
+
+  supabaseClient.auth.getUser().then(({ data, error }) => {
+    if (error) {
+      console.error(error);
+      return;
+    }
+
+    if (data.user) {
+      updateDreamLifeProfile(data.user);
+    }
+  });
+};
+
+// Mettre à jour le profil distant
+async function updateDreamLifeProfile(user) {
+  if (!user) return;
+
+  const { error } = await supabaseClient
+    .from("profiles")
+    .update({
+      username: profile.username,
+      full_name: profile.name,
+      bio: profile.bio,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", user.id);
+
+  if (error) {
+    console.error("Erreur de mise à jour du profil :", error);
+  } else {
+    console.log("Profil DreamLife synchronisé.");
+  }
+}
+
+// Charger le profil à chaque connexion
+supabaseClient.auth.onAuthStateChange((event, session) => {
+  if (session?.user) {
+    setTimeout(() => {
+      syncDreamLifeProfile(session.user);
+    }, 0);
+  }
+});
+
+
