@@ -9,6 +9,23 @@
   <title>DreamLife - Partager, découvrir, s'inspirer</title>
 
   <link rel="stylesheet" href="style.css">
+<style>
+.auth-logout-btn{display:none!important}
+.verified-badge[hidden],.profile-settings-modal[hidden],.verification-modal[hidden]{display:none!important}
+.profile-settings-modal,.verification-modal{position:fixed;inset:0;z-index:800;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.75)}
+.profile-settings-box,.verification-box{width:100%;max-width:600px;max-height:88vh;overflow-y:auto;box-sizing:border-box;padding:18px;border-radius:22px 22px 0 0;background:#14141c;color:#fff}
+.profile-settings-header,.verification-header{display:flex;justify-content:space-between;align-items:flex-start}
+.profile-settings-header button,.verification-header button{background:none;border:0;color:#fff;font-size:22px}
+.settings-group{margin-top:14px;padding:12px 14px;border-radius:16px;background:#1d1d28}
+.settings-group h4{margin:0 0 6px}
+.settings-action-btn,.settings-toggle-row{display:flex;width:100%;justify-content:space-between;align-items:center;padding:12px 0;background:none;border:0;color:#fff;font-size:15px}
+.settings-toggle-row small{display:block;color:#a5a5b0}
+.settings-toggle-row input{width:22px;height:22px}
+.settings-select{padding:8px;border-radius:10px}
+.settings-save-btn,.settings-logout,.verification-submit-btn{width:100%;margin-top:10px;padding:13px;border:0;border-radius:14px;background:#8055ff;color:#fff;font-size:15px}
+.settings-logout{background:#3a1c26;color:#ff7b93}
+#verificationForm input,#verificationForm textarea{width:100%;box-sizing:border-box;margin:6px 0 12px;padding:11px;border-radius:12px;border:0}
+</style>
 </head>
 
 <body>
@@ -311,77 +328,25 @@
           </div>
 
           <div class="settings-group">
-            <div class="settings-group-title">
-              <span>🔒</span>
-              <div>
-                <h4>Confidentialité</h4>
-                <p>Choisis qui peut voir ton profil.</p>
-              </div>
-            </div>
-
-            <label class="settings-field-label" for="profileVisibility">Visibilité du profil</label>
-            <select id="profileVisibility" class="settings-select">
-              <option value="public">Profil public</option>
-              <option value="private">Profil privé</option>
-            </select>
-
-            <p class="settings-help">
-              Ce réglage sera enregistré sur cet appareil. La protection réelle du profil sera activée avec le futur système de comptes DreamLife.
-            </p>
+            <h4>👤 Compte</h4>
+            <button type="button" id="settingsEditProfileBtn" class="settings-action-btn">Nom, pseudo et bio<span>›</span></button>
+            <button type="button" id="settingsPhotoBtn" class="settings-action-btn">Photo de profil<span>›</span></button>
           </div>
 
           <div class="settings-group">
-            <div class="settings-group-title">
-              <span>🔔</span>
-              <div>
-                <h4>Notifications</h4>
-                <p>Gère tes préférences de notifications.</p>
-              </div>
-            </div>
-
-            <label class="settings-toggle-row" for="profileNotificationsToggle">
-              <span>
-                <strong>Recevoir les notifications</strong>
-                <small>Likes, commentaires et activité.</small>
-              </span>
-              <input type="checkbox" id="profileNotificationsToggle" checked>
-            </label>
+            <h4>⚙️ Préférences</h4>
+            <label class="settings-toggle-row"><span>Notifications</span><input type="checkbox" id="profileNotificationsToggle" checked></label>
+            <label class="settings-toggle-row"><span>Visibilité<small>Le mode privé n’est pas encore appliqué</small></span>
+              <select id="profileVisibility" class="settings-select"><option value="public">Public</option><option value="private">Privé</option></select></label>
+            <button type="button" id="saveProfileSettingsBtn" class="settings-save-btn">Enregistrer les préférences</button>
           </div>
 
           <div class="settings-group">
-            <div class="settings-group-title">
-              <span>👤</span>
-              <div>
-                <h4>Informations personnelles</h4>
-                <p>Gère les informations de ton profil.</p>
-              </div>
-            </div>
-
-            <button type="button" id="settingsEditProfileBtn" class="settings-action-btn">
-              Modifier mon nom, mon pseudo et ma bio
-              <span>›</span>
-            </button>
+            <h4>✅ Certification</h4>
+            <button type="button" id="settingsVerifyBtn" class="settings-action-btn">Statut et demande<span>›</span></button>
           </div>
 
-          <div class="settings-group">
-            <div class="settings-group-title">
-              <span>🛡️</span>
-              <div>
-                <h4>Sécurité du compte</h4>
-                <p>Protection et sécurité de ton compte.</p>
-              </div>
-            </div>
-
-            <div class="settings-coming-soon">
-              <strong>Fonctionnalité en préparation</strong>
-              <p>Le changement de mot de passe et les autres options de sécurité seront disponibles lorsque le système de comptes DreamLife sera installé.</p>
-            </div>
-          </div>
-
-          <button type="button" id="saveProfileSettingsBtn" class="settings-save-btn">
-            Enregistrer les paramètres
-          </button>
-
+          <button type="button" id="settingsLogoutBtn" class="settings-logout">Se déconnecter</button>
         </div>
       </div>
 
@@ -439,7 +404,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Application DreamLife -->
-  <script src="dreamlife-v3.js"></script>
+  <script src="dreamlife-v4.js"></script>
 
 </body>
 </html>
