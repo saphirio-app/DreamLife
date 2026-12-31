@@ -1204,6 +1204,7 @@ const panelBody = panel.querySelector("#panelBody");
 
 function openPanel(title, html) {
   panelReload = null;
+  panel.classList.remove("tk");
   delete panel.querySelector("#panelTitle").dataset.profile;
   memberId = null;
   panel.scrollTop = 0;
@@ -2366,7 +2367,7 @@ async function downloadData() {
 }
 
 addMenu("🌓", () => read("dl_light", false) ? "Mode nuit" : "Mode clair", () => toggle("dl_light"));
-addMenu("🔠", "Taille du texte", openSettings);
+addMenu("🔠", "Taille du texte", openTextSize);
 addMenu("📶", () => read("dl_saver", false) ? "Désactiver l'économie de données" : "Économie de données", () => toggle("dl_saver"));
 addMenu("★", "Publications enregistrées", openSaved);
 addMenu("📊", "Mes statistiques", openStats);
@@ -2859,7 +2860,7 @@ function categories() {
     ]],
     ["Affichage et langue", [
       ["🌓", read("dl_light", false) ? "Mode nuit" : "Mode clair", () => toggle("dl_light")],
-      ["🔠", "Taille du texte", openSettings],
+      ["🔠", "Taille du texte", openTextSize],
       ["📶", read("dl_saver", false) ? "Désactiver l'économie de données" : "Économie de données", () => toggle("dl_saver")],
       ["🌍", "Langue", openLanguages]
     ]],
@@ -2877,9 +2878,39 @@ function categories() {
   return groups;
 }
 
+const LINE_ICONS = {
+  "📷": "M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z",
+  "🔑": "M14 4a6 6 0 1 1-5.500 8.500L3 18v3h4v-3h3l1.500-2M16 8h.01",
+  "✅": "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5",
+  "↗️": "M14 4l7 7-7 7v-4c-5 0-8 2-11 6 0-7 4-12 11-12z",
+  "⚙️": "M6 10h12v11H6zM8 10V7a4 4 0 0 1 8 0v3",
+  "🙈": "M3 3l18 18M10 6h2c6 0 9 6 9 6l-3 3.500M6 8c-2 2-3 4-3 4s3 6 9 6h3",
+  "★": "M6 3h12v18l-6-4-6 4z",
+  "📊": "M5 21V11M12 21V4M19 21v-7",
+  "🖼️": "M4 4h16v16H4zM4 17l5-5 4 4 3-3 4 4",
+  "⬇️": "M12 3v12m-5-5 5 5 5-5M4 20h16",
+  "🌓": "M20 15A9 9 0 1 1 9 4a7 7 0 0 0 11 11z",
+  "🔠": "M3 6h12M9 6v13M13 12h8M17 12v7",
+  "📶": "M5 20v-4M10 20v-8M15 20V8M20 20V4",
+  "🌍": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c-4 5-4 13 0 18 4-5 4-13 0-18",
+  "❓": "M9 9a3 3 0 1 1 4 3c-1 .500-1 1-1 2M12 18h.01",
+  "📜": "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4",
+  "🔒": "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",
+  "📄": "M6 3h9l4 4v14H6zM14 3v5h5",
+  "🚪": "M10 4H4v16h6M15 8l4 4-4 4M19 12H9",
+  "🛡️": "M5 21V4h12l-2 4 2 4H5"
+};
+
+function openTextSize() {
+  showSheet([["petit", "Petit"], ["moyen", "Moyen"], ["grand", "Grand"]].map(([size, label]) => ({
+    label, run: () => { store("dl_size", size); applyDisplayPrefs(); }
+  })));
+}
+
 function openAllSettings() {
   if (!currentUser) return;
-  openPanel("Paramètres", "");
+  openPanel("Paramètres et confidentialité", "");
+  panel.classList.add("tk");
   categories().forEach(([title, items]) => {
     const group = document.createElement("div");
     group.className = "settings-group";
@@ -2888,7 +2919,7 @@ function openAllSettings() {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "settings-action-btn";
-      button.innerHTML = `<span>${symbol} <b style="font-weight:400">${label}</b></span><span>›</span>`;
+      button.innerHTML = `<svg viewBox="0 0 24 24"><path d="${LINE_ICONS[symbol] || "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"}"/></svg><span>${label}</span><i>›</i>`;
       button.addEventListener("click", () => {
         closePanel();
         run();
@@ -2910,7 +2941,17 @@ const panelTheme = document.createElement("style");
 panelTheme.textContent = `
 #socialPanel .settings-group h4{color:#a5a5b0;font-size:13px}
 html.light #socialPanel .settings-group{background:#fff}
-html.light #socialPanel .settings-action-btn{color:#16161c}`;
+html.light #socialPanel .settings-action-btn{color:#16161c}
+#socialPanel.tk{background:#0c0c10!important}
+#socialPanel.tk #panelTitle{flex:1;text-align:center;font-size:17px}
+#socialPanel.tk .settings-group{background:#1b1b22;border-radius:12px;padding:4px 14px;margin:8px 0}
+#socialPanel.tk .settings-group h4{margin:10px 0 2px;font-size:13px;font-weight:600}
+#socialPanel.tk .settings-action-btn{gap:14px;padding:14px 0;font-size:15px;text-align:left}
+#socialPanel.tk svg{width:21px;height:21px;flex:none;fill:none;stroke:#8e8e98;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#socialPanel.tk .settings-action-btn span{flex:1}
+#socialPanel.tk i{font-style:normal;color:#8e8e98;font-size:20px}
+html.light #socialPanel.tk{background:#f1f1f2!important}
+html.light #socialPanel.tk .settings-group{background:#fff}`;
 document.head.appendChild(panelTheme);
 
 
