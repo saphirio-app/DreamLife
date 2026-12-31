@@ -877,6 +877,7 @@ saveSettingsBtn?.addEventListener("click", async () => {
   closeSettings();
   await loadBadge();
   alert("Tes paramètres ont été enregistrés !");
+  backToSettings();
 });
 
 document.getElementById("settingsPhotoBtn")?.addEventListener("click", () => {
@@ -2901,9 +2902,19 @@ const LINE_ICONS = {
   "🛡️": "M5 21V4h12l-2 4 2 4H5"
 };
 
+let fromSettings = false;
+function backToSettings() {
+  if (fromSettings) openAllSettings();
+}
+panel.querySelector("#panelClose").addEventListener("click", () => {
+  if (!panel.classList.contains("tk")) backToSettings();
+});
+document.getElementById("closeProfileSettingsBtn")?.addEventListener("click", backToSettings);
+document.querySelector("nav")?.addEventListener("click", () => { fromSettings = false; });
+
 function openTextSize() {
   showSheet([["petit", "Petit"], ["moyen", "Moyen"], ["grand", "Grand"]].map(([size, label]) => ({
-    label, run: () => { store("dl_size", size); applyDisplayPrefs(); }
+    label, run: () => { store("dl_size", size); applyDisplayPrefs(); if (fromSettings) openAllSettings(); }
   })));
 }
 
@@ -2911,6 +2922,7 @@ function openAllSettings() {
   if (!currentUser) return;
   openPanel("Paramètres et confidentialité", "");
   panel.classList.add("tk");
+  fromSettings = false;
   categories().forEach(([title, items]) => {
     const group = document.createElement("div");
     group.className = "settings-group";
@@ -2922,7 +2934,9 @@ function openAllSettings() {
       button.innerHTML = `<svg viewBox="0 0 24 24"><path d="${LINE_ICONS[symbol] || "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"}"/></svg><span>${label}</span><i>›</i>`;
       button.addEventListener("click", () => {
         closePanel();
+        fromSettings = symbol !== "🚪";
         run();
+        if (symbol === "🌓" || symbol === "📶") openAllSettings();
       });
       group.appendChild(button);
     });
@@ -2951,7 +2965,9 @@ html.light #socialPanel .settings-action-btn{color:#16161c}
 #socialPanel.tk .settings-action-btn span{flex:1}
 #socialPanel.tk i{font-style:normal;color:#8e8e98;font-size:20px}
 html.light #socialPanel.tk{background:#f1f1f2!important}
-html.light #socialPanel.tk .settings-group{background:#fff}`;
+html.light #socialPanel.tk .settings-group{background:#fff}
+#storiesList .story-item:first-child .story-avatar{border:0!important;background:none!important}
+#storiesList .story-avatar>:not(.story-plus){width:100%!important;height:100%!important;margin:0!important;border:0!important;box-shadow:none!important;border-radius:50%;object-fit:cover}`;
 document.head.appendChild(panelTheme);
 
 
