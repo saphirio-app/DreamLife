@@ -1,0 +1,2602 @@
+// =================================
+// DREAMLIFE - APPLICATION PRINCIPALE
+// PROFIL + PUBLICATIONS + INTERACTIONS
+// PARAMÈTRES + CERTIFICATION
+// =================================
+
+// =================================
+// PROFIL UTILISATEUR
+// =================================
+
+const defaultProfile = {
+  name: "Mon profil",
+  username: "",
+  bio: "",
+  photo: "",
+  followers: 0,
+  following: 0
+};
+
+let profile = { ...defaultProfile };
+const checkHTML = verified => verified
+  ? ' <span title="Compte certifié" style="display:inline-block;background:#1d9bf0;color:#fff;border-radius:50%;width:15px;height:15px;font-size:10px;line-height:15px;text-align:center">✓</span>'
+  : "";
+let currentUser = null;
+
+function getInitials(name) {
+  return String(name || "JD")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map(part => part.charAt(0).toUpperCase())
+    .join("") || "JD";
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[character]);
+}
+
+
+// =================================
+// STORIES
+// =================================
+
+let activeStories = [];
+
+function renderStories() {
+  const list = document.getElementById("storiesList");
+  if (!list) return;
+
+  const groups = new Map();
+  activeStories.forEach(story => {
+    if (!groups.has(story.user_id)) groups.set(story.user_id, []);
+    groups.get(story.user_id).push(story);
+  });
+  const mine = currentUser?.id;
+
+  const item = (id, name, photo, own) => `
+    <div class="story-item" data-story="${id}">
+      <div class="story-avatar" style="background:#8055ff">
+        ${avatarHTML(photo, name)}
+        ${own ? '<span class="story-plus">+</span>' : ""}
+      </div>
+      <span>${escapeHTML(own ? "Votre story" : name)}</span>
+    </div>`;
+
+  list.innerHTML = item(mine || "", profile.name, profile.photo, true) +
+    [...groups].filter(([id]) => id !== mine)
+      .map(([id, rows]) => item(id, rows[0].name, rows[0].photo)).join("");
+}
+
+function avatarHTML(photo, name) {
+  return photo
+    ? `<img src="${escapeHTML(photo)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
+    : escapeHTML(getInitials(name));
+}
+
+
+// =================================
+// PUBLICATIONS (SUPABASE)
+// =================================
+
+let posts = [];
+let feedMessage = "Chargement des publications...";
+
+function formatTime(date) {
+  const minutes = Math.floor((Date.now() - new Date(date)) / 60000);
+  if (minutes < 1) return "À l'instant";
+  if (minutes < 60) return `Il y a ${minutes} min`;
+  if (minutes < 1440) return `Il y a ${Math.floor(minutes / 60)} h`;
+  return new Date(date).toLocaleDateString("fr-FR");
+}
+
+async function fetchProfiles(ids) {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Map();
+
+  const { data, error } = await supabaseClient
+    .from("profiles")
+    .select("id, full_name, username, avatar_url, is_verified")
+    .in("id", unique);
+
+  if (error) throw error;
+  return new Map(data.map(row => [row.id, row]));
+}
+
+const POST_FIELDS = "id, user_id, visibility, allow_comments, content, image_url, created_at, post_likes(user_id), comments(id)";
+let memberPosts = [];
+let memberId = null;
+let panelReload = null;
+
+function toPost(row, authors, userId) {
+  const author = authors.get(row.user_id);
+  const name = author?.full_name || author?.username || "Membre DreamLife";
+
+  return {
+    id: row.id,
+    authorId: row.user_id,
+      visibility: row.visibility || "public",
+      allowComments: row.allow_comments !== false,
+    name,
+    verified: author?.is_verified,
+    initials: getInitials(name),
+    avatar: author?.avatar_url || "",
+    time: formatTime(row.created_at),
+    text: row.content || "",
+    image: row.image_url,
+    likes: row.post_likes.length,
+    liked: row.post_likes.some(like => like.user_id === userId),
+    comments: row.comments.length,
+    isOwn: row.user_id === userId
+  };
+}
+
+async function loadPosts() {
+  const userId = currentUser?.id;
+  if (!userId) return;
+
+  try {
+    const { data, error } = await supabaseClient
+      .from("posts")
+      .select(POST_FIELDS)
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (error) throw error;
+
+    const authors = await fetchProfiles(data.map(row => row.user_id));
+    if (currentUser?.id !== userId) return;
+
+    posts = data.map(row => toPost(row, authors, userId));
+    feedMessage = "Aucune publication pour le moment. Sois le premier à publier !";
+  } catch (error) {
+    console.error(error);
+    feedMessage = "Impossible de charger les publications. Vérifie ta connexion.";
+  }
+
+  renderPosts();
+  if (memberId) await loadMemberPosts(memberId);
+  else if (panelReload) await panelReload();
+}
+
+// Réduit les photos du téléphone avant l'envoi
+async function compressImage(file, maxSize = 1600) {
+  if (file.type === "image/gif") return file;
+
+  try {
+    const bitmap = await createImageBitmap(file);
+    const ratio = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * ratio);
+    canvas.height = Math.round(bitmap.height * ratio);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise(resolve =>
+      canvas.toBlob(resolve, "image/jpeg", 0.82));
+    return blob || file;
+  } catch (error) {
+    return file;
+  }
+}
+
+async function uploadImage(bucket, file, maxSize) {
+  const image = await compressImage(file, maxSize);
+  const extension = (image.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+  const path = `${currentUser.id}/${Date.now()}.${extension}`;
+
+  const { error } = await supabaseClient.storage
+    .from(bucket)
+    .upload(path, image, { contentType: image.type });
+
+  if (error) throw error;
+
+  const { data } = supabaseClient.storage.from(bucket).getPublicUrl(path);
+  return { path, url: data.publicUrl };
+}
+
+
+// =================================
+// ÉLÉMENTS PRINCIPAUX
+// =================================
+
+const postsList = document.getElementById("postsList");
+const postInput = document.getElementById("postInput");
+const createPostBtn = document.getElementById("createPostBtn");
+const photoInput = document.getElementById("photoInput");
+const photoPreview = document.getElementById("photoPreview");
+
+const profileSection = document.getElementById("profileSection");
+const feedSection = document.getElementById("feedSection");
+const storiesSection = document.getElementById("storiesSection");
+const composer = document.querySelector(".composer");
+
+let selectedPhotoFile = null;
+let selectedPhotoURL = null;
+
+
+// =================================
+// AFFICHER LES PUBLICATIONS
+// =================================
+
+const icon = (path, filled) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+const ICONS = {
+  like: "M12 20s-8-4.6-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.500C20 15.400 12 20 12 20z",
+  comment: "M21 11.5a8.4 8.4 0 0 1-12.6 7.3L3 20l1.3-5A8.4 8.4 0 1 1 21 11.5z",
+  share: "M22 3 11 14M22 3l-7 19-4-8-8-4z",
+  save: "M6 3h12v18l-6-4-6 4z"
+};
+
+function createPostHTML(post) {
+  const saved = savedIds().includes(post.id);
+  return `
+    <article class="post-card dl-post">
+      <div class="post-header">
+        <div class="post-avatar" data-profile="${post.authorId}" style="overflow:hidden;cursor:pointer">${post.avatar
+          ? `<img src="${escapeHTML(post.avatar)}" alt="" style="width:100%;height:100%;object-fit:cover">`
+          : escapeHTML(post.initials)}</div>
+        <div class="post-user" data-profile="${post.authorId}" style="cursor:pointer;flex:1">
+          <strong>${escapeHTML(post.name)}${checkHTML(post.verified)}</strong>
+          <span>${escapeHTML(post.time)} · ${AUDIENCES[post.visibility]}</span>
+        </div>
+        <button class="dl-more" data-menu="${post.id}" aria-label="Options de la publication">⋯</button>
+      </div>
+
+      ${post.text ? `<p class="post-text">${escapeHTML(post.text)}</p>` : ""}
+
+      ${post.image ? `<img src="${escapeHTML(post.image)}" alt="Photo publiée" class="post-image" loading="lazy">` : ""}
+
+      <div class="dl-actions">
+        <button class="${post.liked ? "dl-liked" : ""}" data-like="${post.id}" aria-label="J'aime">${icon(ICONS.like, post.liked)}<span>${Number(post.likes) || 0}</span></button>
+        <button data-comment="${post.id}" aria-label="Commenter">${icon(ICONS.comment)}<span>${post.allowComments ? Number(post.comments) || 0 : "Désactivés"}</span></button>
+        <button data-share="${post.id}" aria-label="Partager">${icon(ICONS.share)}</button>
+        <button class="dl-save" data-save="${post.id}" aria-label="Enregistrer">${icon(ICONS.save, saved)}</button>
+      </div>
+    </article>
+  `;
+}
+
+const hiddenIds = () => currentUser ? read("dl_hidden_" + currentUser.id, []) : [];
+
+function renderPosts() {
+  if (postsList) {
+    const hidden = hiddenIds();
+    const visible = posts.filter(post => !hidden.includes(post.id));
+    postsList.innerHTML = visible.length
+      ? visible.map(createPostHTML).join("")
+      : `<p style="text-align:center;color:#a5a5b0;padding:25px;">${feedMessage}</p>`;
+  }
+  renderProfilePosts();
+}
+
+function renderProfilePosts() {
+  const list = document.getElementById("profilePostsList");
+  const count = document.getElementById("profilePostsCount");
+  const ownPosts = posts.filter(post => post.isOwn === true);
+
+  if (count) count.textContent = ownPosts.length;
+  if (!list) return;
+
+  if (ownPosts.length === 0) {
+    list.innerHTML = `
+      <p style="text-align:center;color:#a5a5b0;padding:25px;">
+        Tu n'as pas encore publié. Tes publications apparaîtront ici.
+      </p>
+    `;
+    return;
+  }
+
+  list.innerHTML = ownPosts.map(createPostHTML).join("");
+}
+
+
+// =================================
+// AFFICHER LE PROFIL
+// =================================
+
+function renderProfile() {
+  const name = document.getElementById("profileName");
+  const username = document.getElementById("profileUsername");
+  const bio = document.getElementById("profileBio");
+  const initials = document.getElementById("profileInitials");
+  const photo = document.getElementById("profilePhoto");
+
+  if (name) name.textContent = profile.name;
+  if (username) username.textContent = "@" + profile.username;
+  if (bio) bio.textContent = profile.bio;
+
+  if (initials) {
+    initials.textContent = getInitials(profile.name);
+    initials.hidden = Boolean(profile.photo);
+  }
+
+  if (photo) {
+    if (profile.photo) {
+      photo.src = profile.photo;
+      photo.hidden = false;
+    } else {
+      photo.removeAttribute("src");
+      photo.hidden = true;
+    }
+  }
+
+  const followers = document.getElementById("profileFollowersCount");
+  const following = document.getElementById("profileFollowingCount");
+
+  if (followers) followers.textContent = profile.followers;
+  if (following) following.textContent = profile.following;
+
+  const badge = document.getElementById("profileVerifiedBadge");
+  if (badge) badge.hidden = !profile.verified;
+
+  const composerAvatar = document.querySelector(".composer-avatar");
+  if (composerAvatar) {
+    composerAvatar.textContent = getInitials(profile.name);
+    composerAvatar.style.color = profile.photo ? "transparent" : "";
+    composerAvatar.style.backgroundImage = profile.photo
+      ? `url("${profile.photo}")`
+      : "";
+    composerAvatar.style.backgroundSize = "cover";
+    composerAvatar.style.backgroundPosition = "center";
+  }
+
+  renderProfilePosts();
+}
+
+
+// =================================
+// MODIFIER LE PROFIL
+// =================================
+
+async function editProfile() {
+  const newName = prompt("Quel est ton nom ?", profile.name);
+  if (newName === null) return;
+
+  if (!newName.trim()) {
+    alert("Le nom ne peut pas être vide.");
+    return;
+  }
+
+  const newUsername = prompt(
+    "Choisis ton nom d'utilisateur (sans @).",
+    profile.username
+  );
+  if (newUsername === null) return;
+
+  const cleanUsername = newUsername.trim()
+    .replace(/^@+/, "")
+    .replace(/\s+/g, "")
+    .toLowerCase();
+
+  if (!cleanUsername) {
+    alert("Le nom d'utilisateur ne peut pas être vide.");
+    return;
+  }
+
+  const newBio = prompt("Écris ta biographie :", profile.bio);
+  if (newBio === null) return;
+
+  const saved = await saveProfile({
+    full_name: newName.trim(),
+    username: cleanUsername,
+    bio: newBio.trim()
+  });
+
+  if (saved) alert("Ton profil a été mis à jour !");
+}
+
+async function saveProfile(changes) {
+  if (!currentUser) return false;
+
+  const { data, error } = await supabaseClient
+    .from("profiles")
+    .update({ ...changes, updated_at: new Date().toISOString() })
+    .eq("id", currentUser.id)
+    .select()
+    .single();
+
+  if (error) {
+    alert(error.code === "23505"
+      ? "Ce nom d'utilisateur est déjà pris."
+      : "Enregistrement impossible : " + error.message);
+    return false;
+  }
+
+  applyProfile(data);
+  await loadPosts();
+  return true;
+}
+
+function applyProfile(row) {
+  profile.name = row.full_name || row.username || "Mon profil";
+  profile.username = row.username || "";
+  profile.bio = row.bio || "";
+  profile.photo = row.avatar_url || "";
+  profile.verified = Boolean(row.is_verified);
+  profile.isAdmin = Boolean(row.is_admin);
+  reportsBtn.hidden = !profile.isAdmin;
+  const badge = document.getElementById("profileVerifiedBadge");
+  if (badge) badge.hidden = !profile.verified;
+  renderProfile();
+  renderStories();
+  updateVerificationButton();
+}
+
+document.getElementById("editProfileBtn")
+  ?.addEventListener("click", editProfile);
+
+
+// =================================
+// PHOTO DE PROFIL
+// =================================
+
+const profilePhotoInput = document.createElement("input");
+profilePhotoInput.type = "file";
+profilePhotoInput.accept = "image/*";
+profilePhotoInput.hidden = true;
+document.body.appendChild(profilePhotoInput);
+
+const profileAvatar = document.getElementById("profileAvatar");
+
+if (profileAvatar) {
+  profileAvatar.style.cursor = "pointer";
+  profileAvatar.title = "Changer la photo de profil";
+  profileAvatar.addEventListener("click", () => profilePhotoInput.click());
+}
+
+profilePhotoInput.addEventListener("change", async () => {
+  const file = profilePhotoInput.files[0];
+  profilePhotoInput.value = "";
+  if (!file || !currentUser) return;
+
+  if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
+    alert("Choisis une image de moins de 10 Mo.");
+    return;
+  }
+
+  try {
+    const { url } = await uploadImage("avatars", file, 600);
+    if (await saveProfile({ avatar_url: url })) {
+      alert("Photo de profil mise à jour !");
+    }
+  } catch (error) {
+    alert("Envoi de la photo impossible : " + error.message);
+  }
+});
+
+// =================================
+// APERÇU PHOTO DE PUBLICATION
+// =================================
+
+if (photoInput) {
+  photoInput.addEventListener("change", () => {
+    const file = photoInput.files[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      alert("Choisis une image valide.");
+      photoInput.value = "";
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      alert("Choisis une photo de moins de 10 Mo.");
+      photoInput.value = "";
+      return;
+    }
+
+    selectedPhotoFile = file;
+
+    if (selectedPhotoURL) URL.revokeObjectURL(selectedPhotoURL);
+    selectedPhotoURL = URL.createObjectURL(file);
+
+    if (photoPreview) {
+      photoPreview.hidden = false;
+      photoPreview.innerHTML = `
+        <img src="${selectedPhotoURL}"
+          alt="Aperçu de la photo"
+          style="width:100%;max-height:250px;object-fit:cover;border-radius:14px;">
+      `;
+    }
+  });
+}
+
+
+// =================================
+// CRÉER UNE PUBLICATION
+// =================================
+
+let publishing = false;
+
+const AUDIENCES = {
+  public: "🌍 Public",
+  friends: "👥 Amis",
+  private: "🔒 Moi uniquement"
+};
+
+const audienceBar = document.createElement("div");
+audienceBar.style.cssText = "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin:8px 4px;font-size:14px";
+audienceBar.innerHTML = `
+  <label>Qui peut voir : <select id="postAudience" style="padding:8px;border-radius:10px">
+    ${Object.entries(AUDIENCES).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}
+  </select></label>
+  <label><input type="checkbox" id="postComments" checked> Commentaires</label>`;
+document.querySelector(".composer")?.after(audienceBar);
+const audienceSelect = audienceBar.querySelector("#postAudience");
+const commentsToggle = audienceBar.querySelector("#postComments");
+
+async function createPost() {
+  if (!postInput || !currentUser || publishing) return;
+
+  const text = postInput.value.trim();
+
+  if (!text && !selectedPhotoFile) {
+    alert("Ajoute un texte ou une photo avant de publier.");
+    return;
+  }
+
+  publishing = true;
+  createPostBtn.disabled = true;
+  let uploaded = null;
+
+  try {
+    if (selectedPhotoFile) {
+      uploaded = await uploadImage("posts", selectedPhotoFile, 1600);
+    }
+
+    const { error } = await supabaseClient.from("posts").insert({
+      user_id: currentUser.id,
+      content: text,
+      visibility: audienceSelect.value,
+      allow_comments: commentsToggle.checked,
+      image_url: uploaded?.url || null
+    });
+
+    if (error) throw error;
+
+    resetComposer();
+    closeCreate();
+    await loadPosts();
+    showPage("home");
+  } catch (error) {
+    if (uploaded) {
+      await supabaseClient.storage.from("posts").remove([uploaded.path]);
+    }
+    alert("Publication impossible : " + error.message);
+  } finally {
+    publishing = false;
+    createPostBtn.disabled = false;
+  }
+}
+
+function resetComposer() {
+  postInput.value = "";
+  selectedPhotoFile = null;
+  if (selectedPhotoURL) URL.revokeObjectURL(selectedPhotoURL);
+  selectedPhotoURL = null;
+  if (photoInput) photoInput.value = "";
+  if (photoPreview) photoPreview.innerHTML = "";
+}
+
+createPostBtn?.addEventListener("click", createPost);
+
+postInput?.addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    createPost();
+  }
+});
+
+// =================================
+// CERTIFICATION DREAMLIFE
+// =================================
+
+const requestVerificationBtn =
+  document.getElementById("requestVerificationBtn");
+const verificationModal =
+  document.getElementById("verificationModal");
+const closeVerificationBtn =
+  document.getElementById("closeVerificationBtn");
+const verificationForm =
+  document.getElementById("verificationForm");
+
+const verificationFullName =
+  document.getElementById("verificationFullName");
+const verificationUsername =
+  document.getElementById("verificationUsername");
+const verificationReason =
+  document.getElementById("verificationReason");
+
+let verificationStatus = null;
+
+function updateVerificationButton() {
+  if (!requestVerificationBtn) return;
+  const pending = !profile.verified && verificationStatus === "pending";
+  requestVerificationBtn.disabled = profile.verified || pending;
+  requestVerificationBtn.textContent = profile.verified
+    ? "Compte certifié ✓"
+    : pending ? "Demande en attente" : "Demander la certification";
+}
+
+function openVerificationModal() {
+  if (!verificationModal) return;
+
+  if (verificationUsername) {
+    verificationUsername.value = "@" + profile.username;
+  }
+
+  verificationModal.hidden = false;
+  verificationModal.classList.add("active");
+}
+
+function closeVerificationModal() {
+  if (!verificationModal) return;
+  verificationModal.classList.remove("active");
+  verificationModal.hidden = true;
+}
+
+closeVerificationBtn?.addEventListener("click", closeVerificationModal);
+
+verificationModal?.addEventListener("click", event => {
+  if (event.target === verificationModal) closeVerificationModal();
+});
+
+
+// =================================
+// MENU À TROIS POINTS DU PROFIL
+// =================================
+
+const profileMoreMenu =
+  document.querySelector(".profile-more-menu");
+const shareProfileBtn =
+  document.getElementById("shareProfileBtn");
+const copyProfileLinkBtn =
+  document.getElementById("copyProfileLinkBtn");
+const profileSettingsBtn =
+  document.getElementById("profileSettingsBtn");
+
+function closeProfileMoreMenu() {
+  if (profileMoreMenu) profileMoreMenu.open = false;
+}
+
+function getProfileLink() {
+  return window.location.origin + window.location.pathname +
+    "?u=" + encodeURIComponent(profile.username);
+}
+
+async function copyToClipboard(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+
+    const temporaryInput = document.createElement("textarea");
+    temporaryInput.value = text;
+    temporaryInput.style.position = "fixed";
+    temporaryInput.style.opacity = "0";
+    document.body.appendChild(temporaryInput);
+    temporaryInput.select();
+
+    const copied = document.execCommand("copy");
+    temporaryInput.remove();
+
+    return copied;
+  } catch (error) {
+    return false;
+  }
+}
+
+requestVerificationBtn?.addEventListener("click", () => {
+  closeProfileMoreMenu();
+  openVerificationModal();
+});
+
+shareProfileBtn?.addEventListener("click", async () => {
+  closeProfileMoreMenu();
+
+  const link = getProfileLink();
+
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: "Profil DreamLife de " + profile.name,
+        text: "Découvre mon profil sur DreamLife !",
+        url: link
+      });
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        alert("Le partage n'a pas pu être effectué.");
+      }
+    }
+  } else {
+    const copied = await copyToClipboard(link);
+    alert(copied
+      ? "Lien du profil copié ! Tu peux maintenant le partager."
+      : "Impossible de partager le profil sur cet appareil.");
+  }
+});
+
+copyProfileLinkBtn?.addEventListener("click", async () => {
+  closeProfileMoreMenu();
+
+  const copied = await copyToClipboard(getProfileLink());
+
+  alert(copied
+    ? "Le lien de ton profil a été copié !"
+    : "Impossible de copier le lien. Réessaie.");
+});
+
+
+// =================================
+// ENVOYER UNE DEMANDE DE CERTIFICATION
+// =================================
+
+verificationForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!currentUser) return;
+
+  const fullName = verificationFullName?.value.trim();
+  const reason = verificationReason?.value.trim();
+
+  if (!fullName || !reason) {
+    alert("Remplis tous les champs avant d'envoyer ta demande.");
+    return;
+  }
+
+  const { error } = await supabaseClient.from("verification_requests").insert({
+    user_id: currentUser.id,
+    full_name: fullName,
+    username: profile.username,
+    reason
+  });
+
+  if (error && error.code !== "23505") {
+    alert("Envoi impossible : " + error.message);
+    return;
+  }
+
+  verificationForm.reset();
+  closeVerificationModal();
+  await loadAccount();
+  alert(error ? "Tu as déjà envoyé une demande." : "Ta demande a été envoyée !");
+});
+
+
+// =================================
+// PARAMÈTRES DU PROFIL
+// =================================
+
+const settingsModal =
+  document.getElementById("profileSettingsModal");
+const closeSettingsBtn =
+  document.getElementById("closeProfileSettingsBtn");
+const visibilitySelect =
+  document.getElementById("profileVisibility");
+const notificationsToggle =
+  document.getElementById("profileNotificationsToggle");
+const saveSettingsBtn =
+  document.getElementById("saveProfileSettingsBtn");
+const settingsEditProfileBtn =
+  document.getElementById("settingsEditProfileBtn");
+
+const defaultSettings = {
+  visibility: "public",
+  notifications: true
+};
+
+let profileSettings = { ...defaultSettings };
+
+async function loadAccount() {
+  const userId = currentUser?.id;
+  if (!userId) return;
+
+  const [settings, request] = await Promise.all([
+    supabaseClient.from("profile_settings")
+      .select("visibility, notifications").eq("user_id", userId).maybeSingle(),
+    supabaseClient.from("verification_requests")
+      .select("status").eq("user_id", userId).maybeSingle()
+  ]);
+  if (currentUser?.id !== userId) return;
+
+  profileSettings = { ...defaultSettings, ...(settings.data || {}) };
+  verificationStatus = request.data?.status || null;
+  showSettingsValues();
+  audienceSelect.value = profileSettings.visibility === "private" ? "friends" : "public";
+  updateVerificationButton();
+}
+
+function showSettingsValues() {
+  if (visibilitySelect) {
+    visibilitySelect.value = profileSettings.visibility;
+  }
+
+  if (notificationsToggle) {
+    notificationsToggle.checked = profileSettings.notifications;
+  }
+}
+
+function openSettings() {
+  if (!settingsModal) {
+    alert("La fenêtre des paramètres est introuvable dans index.html.");
+    return;
+  }
+
+  showSettingsValues();
+  settingsModal.hidden = false;
+  settingsModal.classList.add("active");
+}
+
+function closeSettings() {
+  if (!settingsModal) return;
+  settingsModal.classList.remove("active");
+  settingsModal.hidden = true;
+}
+
+profileSettingsBtn?.addEventListener("click", () => {
+  closeProfileMoreMenu();
+  openSettings();
+});
+
+closeSettingsBtn?.addEventListener("click", closeSettings);
+
+settingsModal?.addEventListener("click", event => {
+  if (event.target === settingsModal) closeSettings();
+});
+
+settingsEditProfileBtn?.addEventListener("click", () => {
+  closeSettings();
+  editProfile();
+});
+
+saveSettingsBtn?.addEventListener("click", async () => {
+  if (!currentUser) return;
+
+  const changes = {
+    visibility: visibilitySelect?.value === "private" ? "private" : "public",
+    notifications: notificationsToggle ? notificationsToggle.checked : true
+  };
+
+  const { error } = await supabaseClient.from("profile_settings").upsert({
+    user_id: currentUser.id,
+    ...changes,
+    updated_at: new Date().toISOString()
+  });
+
+  if (error) {
+    alert("Enregistrement impossible : " + error.message);
+    return;
+  }
+
+  profileSettings = changes;
+  audienceSelect.value = changes.visibility === "private" ? "friends" : "public";
+  closeSettings();
+  await loadBadge();
+  alert("Tes paramètres ont été enregistrés !");
+});
+
+document.getElementById("settingsPhotoBtn")?.addEventListener("click", () => {
+  closeSettings();
+  profilePhotoInput.click();
+});
+
+document.getElementById("settingsVerifyBtn")?.addEventListener("click", () => {
+  closeSettings();
+  if (profile.verified) alert("Ton compte est déjà certifié ✓");
+  else if (verificationStatus === "pending") alert("Ta demande est en attente.");
+  else openVerificationModal();
+});
+
+document.getElementById("settingsLogoutBtn")?.addEventListener("click", () => {
+  closeSettings();
+  document.querySelector(".auth-logout-btn")?.click();
+});
+
+// =================================
+// COMMENTAIRES
+// =================================
+
+let activePostId = null;
+
+const commentsModal = document.getElementById("commentsModal");
+const commentsList = document.getElementById("commentsList");
+const commentInput = document.getElementById("commentInput");
+const sendCommentBtn = document.getElementById("sendCommentBtn");
+const closeCommentsBtn = document.getElementById("closeCommentsBtn");
+
+async function renderComments() {
+  if (!commentsList || activePostId === null) return;
+  const postId = activePostId;
+
+  const message = text => `<p style="text-align:center;color:#a5a5b0;padding:25px;">${text}</p>`;
+
+  try {
+    const { data, error } = await supabaseClient
+      .from("comments")
+      .select("id, user_id, content, created_at")
+      .eq("post_id", postId)
+      .order("created_at", { ascending: true });
+
+    if (error) throw error;
+
+    const authors = await fetchProfiles(data.map(row => row.user_id));
+    if (activePostId !== postId) return;
+
+    commentsList.innerHTML = data.length
+      ? data.map(row => `
+        <div class="comment-item">
+          <strong data-profile="${row.user_id}" style="cursor:pointer">${escapeHTML(authors.get(row.user_id)?.full_name || "Membre DreamLife")}</strong>
+          <p>${escapeHTML(row.content)}</p>
+          ${row.user_id === currentUser.id || profile.isAdmin
+            ? `<button data-delete-comment="${row.id}" aria-label="Supprimer le commentaire" style="background:none;border:0;color:#a5a5b0">🗑 Supprimer</button>`
+            : ""}
+        </div>
+      `).join("")
+      : message("Aucun commentaire pour le moment. Sois le premier à commenter !");
+  } catch (error) {
+    console.error(error);
+    commentsList.innerHTML = message("Impossible de charger les commentaires.");
+  }
+}
+
+function lockComments(postId) {
+  const post = findPost(postId);
+  const locked = post && !post.allowComments && !post.isOwn;
+  if (commentInput) {
+    commentInput.disabled = locked;
+    commentInput.placeholder = locked ? "Les commentaires sont désactivés" : "Écrire un commentaire...";
+  }
+  if (sendCommentBtn) sendCommentBtn.disabled = locked;
+}
+
+function openComments(postId) {
+  activePostId = postId;
+
+  if (commentsModal) {
+    commentsModal.classList.add("active");
+  }
+
+  if (commentsList) commentsList.innerHTML = "";
+  lockComments(postId);
+  renderComments();
+  commentInput?.focus();
+}
+
+function closeComments() {
+  commentsModal?.classList.remove("active");
+  activePostId = null;
+
+  if (commentInput) commentInput.value = "";
+}
+
+let sendingComment = false;
+
+async function sendComment() {
+  if (!commentInput || activePostId === null || !currentUser || sendingComment) return;
+
+  const text = commentInput.value.trim();
+
+  if (!text) {
+    alert("Écris un commentaire avant de publier.");
+    return;
+  }
+
+  sendingComment = true;
+  const { error } = await supabaseClient.from("comments").insert({
+    post_id: activePostId,
+    user_id: currentUser.id,
+    content: text
+  });
+  sendingComment = false;
+
+  if (error) {
+    alert("Commentaire impossible : " + error.message);
+    return;
+  }
+
+  commentInput.value = "";
+  await renderComments();
+  await loadPosts();
+}
+
+sendCommentBtn?.addEventListener("click", sendComment);
+
+commentInput?.addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    sendComment();
+  }
+});
+
+closeCommentsBtn?.addEventListener("click", closeComments);
+
+commentsModal?.addEventListener("click", event => {
+  if (event.target === commentsModal) closeComments();
+});
+
+
+// =================================
+// LIKES, COMMENTAIRES ET PARTAGES
+// =================================
+
+const findPost = id =>
+  memberPosts.find(item => item.id === id) || posts.find(item => item.id === id);
+
+async function handlePostActions(event) {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+
+  const likeButton = target.closest("[data-like]");
+  const commentButton = target.closest("[data-comment]");
+  const shareButton = target.closest("[data-share]");
+
+  const deleteButton = target.closest("[data-delete]");
+  const reportButton = target.closest("[data-report]");
+  const saveButton = target.closest("[data-save]");
+
+  if (saveButton && currentUser) {
+    const id = saveButton.dataset.save;
+    const list = savedIds();
+    const next = list.includes(id) ? list.filter(item => item !== id) : [id, ...list];
+    store("dl_saved_" + currentUser.id, next);
+    renderPosts();
+    if (memberId) await loadMemberPosts(memberId);
+    else if (panelReload) await panelReload();
+  }
+
+  if (reportButton && currentUser) {
+    if (!confirm("Signaler cette publication à l'administrateur ?")) return;
+    const { error } = await supabaseClient.from("reports")
+      .insert({ reporter_id: currentUser.id, post_id: reportButton.dataset.report });
+    alert(!error ? "Merci, la publication a été signalée."
+      : error.code === "23505" ? "Tu as déjà signalé cette publication."
+      : "Signalement impossible : " + error.message);
+  }
+
+  if (likeButton && currentUser) {
+    const post = findPost(likeButton.dataset.like);
+    if (!post || post.busy) return;
+    post.busy = true;
+
+    const table = supabaseClient.from("post_likes");
+    const { error } = post.liked
+      ? await table.delete().eq("post_id", post.id).eq("user_id", currentUser.id)
+      : await table.insert({ post_id: post.id, user_id: currentUser.id });
+
+    if (error && error.code !== "23505") {
+      post.busy = false;
+      alert("Action impossible : " + error.message);
+      return;
+    }
+
+    await loadPosts();
+  }
+
+  if (deleteButton && currentUser) {
+    if (!confirm("Supprimer cette publication ?")) return;
+
+    const post = findPost(deleteButton.dataset.delete);
+    const { error } = await supabaseClient
+      .from("posts").delete().eq("id", deleteButton.dataset.delete);
+
+    if (error) {
+      alert("Suppression impossible : " + error.message);
+      return;
+    }
+
+    const path = post?.image?.split("/object/public/posts/")[1];
+    if (path) await supabaseClient.storage.from("posts").remove([path]);
+
+    await loadPosts();
+  }
+
+  if (commentButton) {
+    openComments(commentButton.dataset.comment);
+  }
+
+  if (shareButton) {
+    const post = findPost(shareButton.dataset.share);
+
+    if (!post) return;
+
+    const shareText = post.text ||
+      "Découvrez cette publication sur DreamLife.";
+
+    if (navigator.share) {
+      navigator.share({
+        title: "DreamLife",
+        text: shareText,
+        url: getProfileLink()
+      }).catch(() => {});
+    } else {
+      copyToClipboard(shareText).then(copied => {
+        alert(copied
+          ? "Publication copiée !"
+          : "Impossible de copier cette publication.");
+      });
+    }
+  }
+}
+
+postsList?.addEventListener("click", handlePostActions);
+
+document.getElementById("profilePostsList")
+  ?.addEventListener("click", handlePostActions);
+
+
+// =================================
+// NAVIGATION ENTRE LES PAGES
+// =================================
+
+function showPage(page) {
+  const showProfile = page === "profile";
+
+  if (profileSection) profileSection.hidden = !showProfile;
+  if (feedSection) feedSection.hidden = showProfile;
+  if (storiesSection) storiesSection.hidden = showProfile;
+  if (composer) composer.hidden = showProfile;
+  if (photoPreview) photoPreview.hidden = showProfile;
+
+  document.querySelectorAll(".nav-item").forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.page === page
+    );
+  });
+
+  if (showProfile) renderProfile();
+
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth"
+  });
+}
+
+document.querySelectorAll(".nav-item").forEach(button => {
+  button.addEventListener("click", () => {
+    const page = button.dataset.page;
+
+    if (page === "home" || page === "profile") {
+      showPage(page);
+    } else if (page === "friends") {
+      openFriends();
+    } else if (page === "notifications") {
+      openNotifications();
+    }
+  });
+});
+
+
+// =================================
+// BOUTON DE CRÉATION
+// =================================
+
+document.getElementById("createBtn")?.addEventListener("click", () => {
+  showPage("home");
+  postInput?.focus();
+
+  composer?.scrollIntoView({
+    behavior: "smooth"
+  });
+});
+
+
+// =================================
+// PANNEAU (AMIS, NOTIFICATIONS, STORIES)
+// =================================
+
+const panel = document.createElement("div");
+panel.id = "socialPanel";
+panel.hidden = true;
+panel.style.cssText = "position:fixed;inset:0;z-index:900;background:#0d0d12;color:#fff;overflow-y:auto;padding:16px";
+panel.innerHTML = `
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <h2 id="panelTitle"></h2>
+    <button id="panelClose" aria-label="Fermer" style="background:none;border:0;color:#fff;font-size:28px">✕</button>
+  </div>
+  <div id="panelBody"></div>`;
+document.body.appendChild(panel);
+const panelBody = panel.querySelector("#panelBody");
+
+function openPanel(title, html) {
+  panelReload = null;
+  delete panel.querySelector("#panelTitle").dataset.profile;
+  memberId = null;
+  panel.scrollTop = 0;
+  panel.querySelector("#panelTitle").textContent = title;
+  panelBody.innerHTML = html;
+  panel.hidden = false;
+}
+
+function closePanel() {
+  closeCreate();
+  panelReload = null;
+  memberId = null;
+  memberPosts = [];
+  panel.hidden = true;
+  panelBody.innerHTML = "";
+}
+
+panel.querySelector("#panelClose").addEventListener("click", closePanel);
+
+const note = text => `<p style="text-align:center;color:#a5a5b0;padding:20px">${escapeHTML(text)}</p>`;
+const smallAvatar = (photo, name) => `<div style="width:42px;height:42px;flex:none;border-radius:50%;background:#8055ff;display:flex;align-items:center;justify-content:center">${avatarHTML(photo, name)}</div>`;
+const actionStyle = "border:0;border-radius:18px;padding:8px 14px;background:#8055ff;color:#fff";
+
+
+// =================================
+// AMIS ET RECHERCHE
+// =================================
+
+let searchTimer;
+
+function openFriends() {
+  openPanel("Membres", `
+    <input id="memberSearch" placeholder="Rechercher un nom ou un pseudo" style="width:100%;box-sizing:border-box;padding:12px;border-radius:20px;border:0">
+    <div id="memberList"></div>`);
+  panelBody.querySelector("#memberSearch").addEventListener("input", event => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => loadMembers(event.target.value), 300);
+  });
+  loadMembers("");
+}
+
+async function loadMembers(term) {
+  const list = panelBody.querySelector("#memberList");
+  if (!list || !currentUser) return;
+
+  let query = supabaseClient
+    .from("profiles")
+    .select("id, full_name, username, avatar_url, is_verified")
+    .neq("id", currentUser.id)
+    .limit(30);
+
+  const clean = term.replace(/[,()%*\\"]/g, "").trim();
+  if (clean) query = query.or(`full_name.ilike.%${clean}%,username.ilike.%${clean}%`);
+
+  const [members, follows] = await Promise.all([
+    query,
+    supabaseClient.from("follows").select("following_id").eq("follower_id", currentUser.id)
+  ]);
+
+  if (members.error || follows.error) {
+    list.innerHTML = note("Chargement impossible : " + (members.error || follows.error).message);
+    return;
+  }
+
+  const followed = new Set(follows.data.map(row => row.following_id));
+
+  list.innerHTML = members.data.length
+    ? members.data.map(member => memberRow(member, followed)).join("")
+    : note("Aucun membre trouvé.");
+}
+
+function memberRow(member, followed) {
+  const name = member.full_name || member.username || "Membre DreamLife";
+  const isFollowed = followed.has(member.id);
+  return `
+    <div style="display:flex;align-items:center;gap:10px;padding:10px 0">
+      <div data-profile="${member.id}" style="display:flex;flex:1;align-items:center;gap:10px;cursor:pointer">
+        ${smallAvatar(member.avatar_url, name)}
+        <div><strong>${escapeHTML(name)}</strong>${checkHTML(member.is_verified)}<br><small>@${escapeHTML(member.username || "")}</small></div>
+      </div>
+      ${member.id === currentUser.id ? "" : `<button data-follow="${member.id}" data-followed="${isFollowed ? 1 : ""}" style="${actionStyle}">${isFollowed ? "Abonné ✓" : "S'abonner"}</button>`}
+    </div>`;
+}
+
+
+// =================================
+// PROFIL D'UN MEMBRE ET LISTES
+// =================================
+
+async function openProfile(userId) {
+  if (!currentUser || !userId) return;
+  closeComments();
+
+  if (userId === currentUser.id) {
+    closePanel();
+    showPage("profile");
+    return;
+  }
+
+  openPanel("Profil", note("Chargement..."));
+  memberId = userId;
+
+  const count = column => supabaseClient
+    .from("follows").select("*", { count: "exact", head: true }).eq(column, userId);
+
+  const [member, followers, following, mine] = await Promise.all([
+    supabaseClient.from("profiles")
+      .select("id, full_name, username, bio, avatar_url, is_verified")
+      .eq("id", userId).maybeSingle(),
+    count("following_id"),
+    count("follower_id"),
+    supabaseClient.from("follows").select("following_id")
+      .eq("follower_id", currentUser.id).eq("following_id", userId)
+  ]);
+  if (memberId !== userId) return;
+
+  if (member.error || !member.data) {
+    panelBody.innerHTML = note("Profil introuvable.");
+    return;
+  }
+
+  const row = member.data;
+  const name = row.full_name || row.username || "Membre DreamLife";
+  const isFollowed = Boolean(mine.data?.length);
+  const stat = (kind, total, label) => `<button data-list="${kind}" data-user="${userId}" style="background:none;border:0;color:#fff;font-size:15px"><strong>${total || 0}</strong><br>${label}</button>`;
+
+  panelBody.innerHTML = `
+    <div style="text-align:center">
+      <div style="width:90px;height:90px;margin:auto;border-radius:50%;background:#8055ff;display:flex;align-items:center;justify-content:center;font-size:28px">${avatarHTML(row.avatar_url, name)}</div>
+      <h3 style="margin:10px 0 0">${escapeHTML(name)}${checkHTML(row.is_verified)}</h3>
+      <p style="color:#a5a5b0;margin:4px">@${escapeHTML(row.username || "")}</p>
+      <p>${escapeHTML(row.bio || "")}</p>
+      <div style="display:flex;justify-content:center;gap:24px;margin:12px">
+        ${stat("followers", followers.count, "Abonnés")}
+        ${stat("following", following.count, "Abonnements")}
+      </div>
+      <button data-follow="${userId}" data-followed="${isFollowed ? 1 : ""}" style="${actionStyle}">${isFollowed ? "Abonné ✓" : "S'abonner"}</button>
+    </div>
+    <div id="memberPosts">${note("Chargement...")}</div>`;
+
+  await loadMemberPosts(userId);
+}
+
+async function loadMemberPosts(userId) {
+  const { data, error } = await supabaseClient
+    .from("posts").select(POST_FIELDS)
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  const list = panelBody.querySelector("#memberPosts");
+  if (!list || memberId !== userId) return;
+  if (error) {
+    list.innerHTML = note("Impossible de charger les publications.");
+    return;
+  }
+
+  const authors = await fetchProfiles([userId]);
+  memberPosts = data.map(row => toPost(row, authors, currentUser.id));
+  list.innerHTML = memberPosts.length
+    ? memberPosts.map(createPostHTML).join("")
+    : note("Aucune publication pour le moment.");
+}
+
+async function openList(userId, kind) {
+  if (!currentUser) return;
+  const followers = kind === "followers";
+  openPanel(followers ? "Abonnés" : "Abonnements", note("Chargement..."));
+  memberId = null;
+
+  try {
+    const wanted = followers ? "follower_id" : "following_id";
+    const links = await supabaseClient.from("follows").select(wanted)
+      .eq(followers ? "following_id" : "follower_id", userId);
+    if (links.error) throw links.error;
+
+    const people = await fetchProfiles(links.data.map(row => row[wanted]));
+    const mine = await supabaseClient.from("follows")
+      .select("following_id").eq("follower_id", currentUser.id);
+    if (mine.error) throw mine.error;
+
+    const followed = new Set(mine.data.map(row => row.following_id));
+    panelBody.innerHTML = people.size
+      ? [...people.values()].map(person => memberRow(person, followed)).join("")
+      : note(followers ? "Aucun abonné pour le moment." : "Aucun abonnement pour le moment.");
+  } catch (error) {
+    panelBody.innerHTML = note("Chargement impossible : " + error.message);
+  }
+}
+
+document.addEventListener("click", event => {
+  const person = event.target.closest("[data-profile]");
+  if (person) return openProfile(person.dataset.profile);
+
+  const list = event.target.closest("[data-list]");
+  if (list) openList(list.dataset.user, list.dataset.list);
+});
+
+[["profileFollowersCount", "followers"], ["profileFollowingCount", "following"]].forEach(([id, kind]) => {
+  const stat = document.getElementById(id)?.parentElement;
+  if (!stat) return;
+  stat.style.cursor = "pointer";
+  stat.addEventListener("click", () => openList(currentUser?.id, kind));
+});
+
+panelBody.addEventListener("click", handlePostActions);
+const commentsBox = document.getElementById("commentsModal");
+if (commentsBox) commentsBox.style.zIndex = "950";
+
+
+async function toggleFollow(button) {
+  button.disabled = true;
+  const followed = Boolean(button.dataset.followed);
+  const table = supabaseClient.from("follows");
+
+  const { error } = followed
+    ? await table.delete().eq("follower_id", currentUser.id).eq("following_id", button.dataset.follow)
+    : await table.insert({ follower_id: currentUser.id, following_id: button.dataset.follow });
+
+  button.disabled = false;
+
+  if (error && error.code !== "23505") {
+    alert("Action impossible : " + error.message);
+    return;
+  }
+
+  button.dataset.followed = followed ? "" : "1";
+  button.textContent = followed ? "S'abonner" : "Abonné ✓";
+  await loadCounts();
+  if (memberId) await openProfile(memberId);
+}
+
+
+// =================================
+// NOTIFICATIONS
+// =================================
+
+function setBadge(count) {
+  const button = document.getElementById("notificationBtn");
+  if (!button) return;
+  button.textContent = count ? "♧ " + count : "♧";
+}
+
+async function loadBadge() {
+  if (!currentUser || !profileSettings.notifications) return setBadge(0);
+
+  const { count } = await supabaseClient
+    .from("notifications")
+    .select("*", { count: "exact", head: true })
+    .eq("recipient_id", currentUser.id)
+    .eq("is_read", false);
+  setBadge(count || 0);
+}
+
+async function openNotifications() {
+  if (!currentUser) return;
+  if (!profileSettings.notifications) {
+    alert("Les notifications sont désactivées dans tes paramètres.");
+    return;
+  }
+
+  openPanel("Notifications", note("Chargement..."));
+
+  try {
+    const { data, error } = await supabaseClient
+      .from("notifications")
+      .select("actor_id, type, is_read, created_at")
+      .eq("recipient_id", currentUser.id)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error) throw error;
+
+    const actors = await fetchProfiles(data.map(row => row.actor_id).filter(Boolean));
+    const labels = {
+      like: "a aimé ta publication",
+      comment: "a commenté ta publication",
+      follow: "s'est abonné à toi",
+      story: "a publié une story"
+    };
+
+    panelBody.innerHTML = data.length ? data.map(row => {
+      const actor = actors.get(row.actor_id);
+      const name = actor?.full_name || "Un membre";
+      return `
+        <div data-profile="${row.actor_id || ""}" style="cursor:pointer;display:flex;gap:10px;padding:10px;border-radius:12px;background:${row.is_read ? "transparent" : "#1d1a2b"}">
+          ${smallAvatar(actor?.avatar_url, name)}
+          <div><strong>${escapeHTML(name)}</strong> ${labels[row.type] || ""}<br><small>${formatTime(row.created_at)}</small></div>
+        </div>`;
+    }).join("") : note("Aucune notification pour le moment.");
+
+    await supabaseClient.from("notifications")
+      .update({ is_read: true })
+      .eq("recipient_id", currentUser.id)
+      .eq("is_read", false);
+    setBadge(0);
+  } catch (error) {
+    panelBody.innerHTML = note("Chargement impossible : " + error.message);
+  }
+}
+
+
+// =================================
+// STORIES (24 HEURES)
+// =================================
+
+async function loadStories() {
+  if (!currentUser) return;
+
+  try {
+    const { data, error } = await supabaseClient
+      .from("stories")
+      .select("id, user_id, media_url, created_at")
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: true });
+    if (error) throw error;
+
+    const authors = await fetchProfiles(data.map(row => row.user_id));
+    activeStories = data.map(row => ({
+      ...row,
+      name: authors.get(row.user_id)?.full_name || "Membre",
+      photo: authors.get(row.user_id)?.avatar_url || ""
+    }));
+  } catch (error) {
+    console.error(error);
+  }
+  renderStories();
+}
+
+const storyInput = document.createElement("input");
+storyInput.type = "file";
+storyInput.accept = "image/*";
+storyInput.id = "storyInput";
+storyInput.hidden = true;
+document.body.appendChild(storyInput);
+
+storyInput.addEventListener("change", async () => {
+  const file = storyInput.files[0];
+  storyInput.value = "";
+  if (!file || !currentUser) return;
+
+  if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
+    alert("Choisis une image de moins de 10 Mo.");
+    return;
+  }
+
+  let uploaded = null;
+  try {
+    closePanel();
+    uploaded = await uploadImage("stories", file, 1600);
+    const { error } = await supabaseClient.from("stories").insert({
+      user_id: currentUser.id,
+      media_url: uploaded.url,
+      expires_at: new Date(Date.now() + 86400000).toISOString()
+    });
+    if (error) throw error;
+    await loadStories();
+    alert("Story publiée pour 24 heures !");
+  } catch (error) {
+    if (uploaded) await supabaseClient.storage.from("stories").remove([uploaded.path]);
+    alert("Story impossible : " + error.message);
+  }
+});
+
+function showStory(userId, index) {
+  const rows = activeStories.filter(story => story.user_id === userId);
+  const story = rows[index];
+  if (!story) return closePanel();
+  const own = userId === currentUser?.id;
+
+  openPanel(`${story.name} · ${formatTime(story.created_at)}`, `
+    <img src="${escapeHTML(story.media_url)}" alt="Story" style="width:100%;max-height:70vh;object-fit:contain">
+    <div style="display:flex;gap:10px;justify-content:center;margin-top:12px">
+      ${index + 1 < rows.length ? `<button id="storyNext" style="${actionStyle}">Suivante</button>` : ""}
+      ${own ? `<button id="storyAdd" style="${actionStyle}">Ajouter</button>
+               <button id="storyDelete" style="${actionStyle}">Supprimer</button>` : ""}
+    </div>`);
+
+  if (!own) {
+    const title = panel.querySelector("#panelTitle");
+    title.dataset.profile = userId;
+    title.style.cursor = "pointer";
+  }
+
+  panelBody.querySelector("#storyNext")?.addEventListener("click", () => showStory(userId, index + 1));
+  panelBody.querySelector("#storyAdd")?.addEventListener("click", () => storyInput.click());
+  panelBody.querySelector("#storyDelete")?.addEventListener("click", async () => {
+    if (!confirm("Supprimer cette story ?")) return;
+    const { error } = await supabaseClient.from("stories").delete().eq("id", story.id);
+    if (error) return alert("Suppression impossible : " + error.message);
+    const path = story.media_url.split("/object/public/stories/")[1];
+    if (path) await supabaseClient.storage.from("stories").remove([path]);
+    closePanel();
+    await loadStories();
+  });
+}
+
+document.getElementById("storiesList")?.addEventListener("click", event => {
+  const item = event.target.closest("[data-story]");
+  if (!item || !currentUser) return;
+  const id = item.dataset.story;
+  if (activeStories.some(story => story.user_id === id)) showStory(id, 0);
+  else if (id === currentUser.id) storyInput.click();
+});
+
+panelBody.addEventListener("click", event => {
+  const button = event.target.closest("[data-follow]");
+  if (button) toggleFollow(button);
+});
+
+document.getElementById("searchBtn")?.addEventListener("click", openFriends);
+document.getElementById("notificationBtn")?.addEventListener("click", openNotifications);
+
+// Actualisation régulière des alertes
+setInterval(() => {
+  if (currentUser && !document.hidden) loadBadge();
+}, 60000);
+
+
+// =================================
+// MODÉRATION
+// =================================
+
+const reportsBtn = document.createElement("button");
+reportsBtn.type = "button";
+reportsBtn.className = "settings-action-btn";
+reportsBtn.hidden = true;
+reportsBtn.style.cssText = "margin-top:10px";
+reportsBtn.textContent = "🛡️ Signalements (administrateur)";
+document.getElementById("settingsLogoutBtn")?.before(reportsBtn);
+reportsBtn.addEventListener("click", () => {
+  closeSettings();
+  openReports();
+});
+
+async function openReports() {
+  openPanel("Signalements", `<div id="reportList">${note("Chargement...")}</div>`);
+  panelReload = openReports;
+  const list = panelBody.querySelector("#reportList");
+
+  try {
+    const reports = await supabaseClient.from("reports").select("post_id");
+    if (reports.error) throw reports.error;
+
+    const ids = [...new Set(reports.data.map(row => row.post_id))];
+    if (!ids.length) {
+      list.innerHTML = note("Aucun signalement.");
+      return;
+    }
+
+    const { data, error } = await supabaseClient.from("posts").select(POST_FIELDS).in("id", ids);
+    if (error) throw error;
+
+    const authors = await fetchProfiles(data.map(row => row.user_id));
+    memberPosts = data.map(row => toPost(row, authors, currentUser.id));
+    list.innerHTML = memberPosts.map(post => `
+      ${createPostHTML(post)}
+      <button data-dismiss="${post.id}" style="${actionStyle};margin-bottom:20px">Ignorer (${reports.data.filter(row => row.post_id === post.id).length} signalement(s))</button>
+    `).join("");
+  } catch (error) {
+    list.innerHTML = note("Chargement impossible : " + error.message);
+  }
+}
+
+panelBody.addEventListener("click", async event => {
+  const button = event.target.closest("[data-dismiss]");
+  if (!button) return;
+  const { error } = await supabaseClient.from("reports").delete().eq("post_id", button.dataset.dismiss);
+  if (error) return alert("Action impossible : " + error.message);
+  await openReports();
+});
+
+commentsList?.addEventListener("click", async event => {
+  const button = event.target.closest("[data-delete-comment]");
+  if (!button || !confirm("Supprimer ce commentaire ?")) return;
+  const { error } = await supabaseClient.from("comments").delete().eq("id", button.dataset.deleteComment);
+  if (error) return alert("Suppression impossible : " + error.message);
+  await renderComments();
+  await loadPosts();
+});
+
+// Efface les fichiers des stories expirées (les siennes, ou toutes pour l'administrateur)
+async function cleanExpiredStories() {
+  if (!currentUser) return;
+
+  let query = supabaseClient.from("stories")
+    .select("id, media_url")
+    .lt("expires_at", new Date().toISOString())
+    .limit(100);
+  if (!profile.isAdmin) query = query.eq("user_id", currentUser.id);
+
+  const { data, error } = await query;
+  if (error || !data.length) return;
+
+  const paths = data.map(row => row.media_url.split("/object/public/stories/")[1]).filter(Boolean);
+  const removed = await supabaseClient.storage.from("stories").remove(paths);
+  if (removed.error) return;
+
+  await supabaseClient.from("stories").delete().in("id", data.map(row => row.id));
+}
+
+
+// =================================
+// INITIALISATION
+// =================================
+
+renderStories();
+renderPosts();
+renderProfile();
+showSettingsValues();
+updateVerificationButton();
+showPage("home");
+
+ 
+// =============================================
+// DREAMLIFE - AUTHENTIFICATION SUPABASE
+// GOOGLE + EMAIL + MOT DE PASSE
+// =============================================
+
+const SUPABASE_URL = "https://ewwrdwafbtmzumiymnha.supabase.co";
+
+const SUPABASE_PUBLISHABLE_KEY =
+  "sb_publishable_vroPworLeiySLFbze8R2Gg_lYTitgsA";
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
+);
+
+// Éléments de connexion
+const authSection = document.getElementById("authSection");
+const googleLoginBtn = document.getElementById("googleLoginBtn");
+const emailLoginForm = document.getElementById("emailLoginForm");
+const authEmail = document.getElementById("authEmail");
+const authPassword = document.getElementById("authPassword");
+const authMessage = document.getElementById("authMessage");
+const showSignupBtn = document.getElementById("showSignupBtn");
+const emailLoginBtn = document.getElementById("emailLoginBtn");
+
+let signupMode = false;
+
+// =============================================
+// STYLE DE LA PAGE DE CONNEXION
+// =============================================
+
+const authStyle = document.createElement("style");
+
+authStyle.textContent = `
+.auth-section {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  overflow-y: auto;
+  background: #080b19;
+  color: white;
+  padding: 35px 18px;
+  box-sizing: border-box;
+}
+
+.auth-section[hidden] {
+  display: none !important;
+}
+
+.auth-container {
+  width: 100%;
+  max-width: 430px;
+  margin: 30px auto;
+}
+
+.auth-brand {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+.auth-brand .brand-icon {
+  font-size: 45px;
+  color: #568cff;
+}
+
+.auth-brand h1 {
+  font-size: 30px;
+  margin: 8px 0;
+}
+
+.auth-brand p,
+.auth-description,
+.auth-footer {
+  color: #a8afc5;
+}
+
+.auth-card {
+  background: #11182b;
+  border: 1px solid #26314b;
+  border-radius: 20px;
+  padding: 25px 20px;
+}
+
+.auth-card h2 {
+  font-size: 23px;
+  margin-top: 0;
+}
+
+.auth-card label {
+  display: block;
+  margin: 18px 0 8px;
+  color: #dce3f5;
+}
+
+.auth-card input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid #34415f;
+  background: #0b1020;
+  color: white;
+  outline: none;
+}
+
+.auth-card input:focus {
+  border-color: #568cff;
+}
+
+.google-login-btn,
+#emailLoginBtn {
+  width: 100%;
+  min-height: 49px;
+  border: none;
+  border-radius: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-top: 18px;
+}
+
+.google-login-btn {
+  background: white;
+  color: #222;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+#emailLoginBtn {
+  background: linear-gradient(110deg,#287cff,#7555ff);
+  color: white;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #929bb3;
+  font-size: 12px;
+  margin: 24px 0;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #303b55;
+}
+
+.auth-switch-btn {
+  display: block;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: #7fa9ff;
+  padding: 18px 5px 5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-message {
+  color: #a9c6ff;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.auth-footer {
+  text-align: center;
+  font-size: 12px;
+  margin-top: 22px;
+}
+
+.auth-logout-btn {
+  border: 1px solid #34415f;
+  color: white;
+  background: #18223a;
+  border-radius: 9px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+`;
+
+document.head.appendChild(authStyle);
+
+// =============================================
+// AFFICHER OU MASQUER L'APPLICATION
+// =============================================
+
+function showAuthenticatedApp(isConnected) {
+  const header = document.querySelector(".topbar");
+  const main = document.getElementById("mainContent");
+  const navigation = document.querySelector(".bottom-nav");
+
+  if (authSection) {
+    authSection.hidden = isConnected;
+  }
+
+  if (header) header.hidden = !isConnected;
+  if (main) main.hidden = !isConnected;
+  if (navigation) navigation.hidden = !isConnected;
+}
+
+// =============================================
+// MESSAGES
+// =============================================
+
+function showAuthMessage(message) {
+  if (authMessage) {
+    authMessage.textContent = message;
+  }
+}
+
+// =============================================
+// CONNEXION AVEC GOOGLE
+// =============================================
+
+googleLoginBtn?.addEventListener("click", async () => {
+  showAuthMessage("Ouverture de Google...");
+
+  googleLoginBtn.disabled = true;
+
+  try {
+    const { error } = await supabaseClient.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: "https://saphirio-app.github.io/DreamLife/"
+      }
+    });
+
+    if (error) throw error;
+
+  } catch (error) {
+    showAuthMessage(
+      "Connexion Google impossible : " + error.message
+    );
+    googleLoginBtn.disabled = false;
+  }
+});
+
+// =============================================
+// CONNEXION ET INSCRIPTION PAR EMAIL
+// =============================================
+
+showSignupBtn?.addEventListener("click", () => {
+  signupMode = !signupMode;
+
+  if (signupMode) {
+    emailLoginBtn.textContent = "Créer mon compte";
+    showSignupBtn.textContent = "J'ai déjà un compte : me connecter";
+    showAuthMessage("Renseigne ton adresse e-mail et crée un mot de passe.");
+  } else {
+    emailLoginBtn.textContent = "Se connecter";
+    showSignupBtn.textContent = "Créer un compte DreamLife";
+    showAuthMessage("");
+  }
+});
+
+emailLoginForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const email = authEmail.value.trim();
+  const password = authPassword.value;
+
+  if (!email || !password) {
+    showAuthMessage("Remplis tous les champs.");
+    return;
+  }
+
+  emailLoginBtn.disabled = true;
+  showAuthMessage("Connexion en cours...");
+
+  try {
+    if (signupMode) {
+      const { data, error } =
+        await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo:
+              "https://saphirio-app.github.io/DreamLife/"
+          }
+        });
+
+      if (error) throw error;
+
+      if (data.session) {
+        showAuthMessage("Compte créé avec succès !");
+      } else {
+        showAuthMessage(
+          "Compte créé ! Consulte ta boîte e-mail pour confirmer ton adresse avant de te connecter."
+        );
+      }
+
+    } else {
+      const { error } =
+        await supabaseClient.auth.signInWithPassword({
+          email,
+          password
+        });
+
+      if (error) throw error;
+    }
+
+  } catch (error) {
+    showAuthMessage(error.message);
+  } finally {
+    emailLoginBtn.disabled = false;
+  }
+});
+
+// =============================================
+// BOUTON DE DÉCONNEXION
+// =============================================
+
+const logoutBtn = document.createElement("button");
+
+logoutBtn.type = "button";
+logoutBtn.textContent = "Déconnexion";
+logoutBtn.className = "auth-logout-btn";
+logoutBtn.style.marginLeft = "8px";
+
+document.querySelector(".top-actions")?.appendChild(logoutBtn);
+
+logoutBtn.addEventListener("click", async () => {
+  const confirmed = confirm("Veux-tu vraiment te déconnecter de DreamLife ?");
+
+  if (!confirmed) return;
+
+  const { error } = await supabaseClient.auth.signOut();
+
+  if (error) {
+    alert("Impossible de se déconnecter : " + error.message);
+  }
+});
+
+// =============================================
+// SESSION ET UTILISATEUR CONNECTÉ
+// =============================================
+
+async function loadProfile(user) {
+  const read = () => supabaseClient
+    .from("profiles").select("*").eq("id", user.id).maybeSingle();
+
+  let { data, error } = await read();
+  if (error) throw error;
+
+  if (!data) {
+    const meta = user.user_metadata || {};
+    const created = await supabaseClient.from("profiles").insert({
+      id: user.id,
+      username: "membre_" + user.id.replace(/-/g, "").slice(0, 10),
+      full_name: meta.full_name || meta.name || "Nouveau membre",
+      bio: ""
+    });
+    if (created.error && created.error.code !== "23505") throw created.error;
+
+    ({ data, error } = await read());
+    if (error) throw error;
+  }
+
+  if (!data || currentUser?.id !== user.id) return;
+  applyProfile(data);
+
+  await loadCounts();
+}
+
+async function loadCounts() {
+  const userId = currentUser?.id;
+  if (!userId) return;
+
+  const count = column => supabaseClient
+    .from("follows")
+    .select("*", { count: "exact", head: true })
+    .eq(column, userId);
+
+  const [followers, following] = await Promise.all([
+    count("following_id"), count("follower_id")
+  ]);
+  if (currentUser?.id !== userId) return;
+  profile.followers = followers.count || 0;
+  profile.following = following.count || 0;
+  renderProfile();
+}
+
+function handleSession(session) {
+  const user = session?.user || null;
+  showAuthenticatedApp(Boolean(user));
+  if (googleLoginBtn) googleLoginBtn.disabled = false;
+
+  if (user?.id === currentUser?.id) return;
+
+  currentUser = user;
+  activeStories = [];
+  profileSettings = { ...defaultSettings };
+  reportsBtn.hidden = true;
+  verificationStatus = null;
+  const badge = document.getElementById("profileVerifiedBadge");
+  if (badge) badge.hidden = true;
+  closeSettings();
+  closePanel();
+  setBadge(0);
+  profile = { ...defaultProfile };
+  posts = [];
+  feedMessage = "Chargement des publications...";
+  closeComments();
+  resetComposer();
+  renderProfile();
+  renderStories();
+  renderPosts();
+  showPage("home");
+
+  if (!user) return;
+
+  // Différé : Supabase déconseille d'appeler la base dans ce gestionnaire
+  setTimeout(async () => {
+    try {
+      await loadProfile(user);
+      await loadAccount();
+    } catch (error) {
+      console.error(error);
+      alert("Le profil n'a pas pu être chargé : " + error.message);
+    }
+    await Promise.all([loadPosts(), loadStories(), loadBadge()]);
+    await cleanExpiredStories();
+    await openSharedProfile();
+  }, 0);
+}
+
+showAuthenticatedApp(false);
+supabaseClient.auth.onAuthStateChange((event, session) => handleSession(session));
+
+
+// =================================
+// FONCTIONNALITÉS DU MENU ⋮
+// =================================
+
+function read(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch (error) { return fallback; }
+}
+
+function store(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); }
+  catch (error) { console.error(error); }
+}
+
+function savedIds() {
+  return currentUser ? read("dl_saved_" + currentUser.id, []) : [];
+}
+
+const extraStyle = document.createElement("style");
+extraStyle.textContent = `
+.verification-free-text{display:none!important}
+.profile-more-dropdown{position:fixed!important;top:auto!important;right:12px!important;bottom:90px!important;width:290px!important;max-height:65vh;overflow-y:auto;z-index:700!important}
+html.light{--bg:#f4f4f7;--surface:#ffffff;--surface2:#ececf1;--text:#16161c;--muted:#5c5c68;--border:#dcdce3}
+html.light .topbar{background:rgba(255,255,255,0.94)}
+html.light .story-item:first-child .story-avatar{border:2px solid #dcdce3}
+html.light .story-plus{border:2px solid #dcdce3}
+html.light .stories-section h2{color:#16161c}
+html.light .composer input{color:#16161c}
+html.light .post-card{background:#ffffff;border:1px solid #dcdce3}
+html.light .post-user strong{color:#16161c}
+html.light .post-user span{color:#5c5c68}
+html.light .post-content{color:#16161c}
+html.light .post-text{color:#16161c}
+html.light .post-stats{color:#5c5c68;border-bottom:1px solid #dcdce3}
+html.light .post-actions button{color:#16161c}
+html.light .profile-avatar span{color:#16161c}
+html.light .profile-name-line h2{color:#16161c}
+html.light #profileBio{color:#16161c}
+html.light .profile-stat strong{color:#16161c}
+html.light .profile-more-trigger{background:#f1f1f5;border:1px solid #dcdce3;color:#16161c}
+html.light .profile-more-trigger:hover{background:#f1f1f5}
+html.light .profile-more-dropdown{background:#f1f1f5;border:1px solid #dcdce3}
+html.light .profile-menu-option{color:#16161c}
+html.light .profile-menu-option:hover{background:#f1f1f5}
+html.light .verification-free-text{color:#5c5c68}
+html.light .verification-box{background:#ffffff;border:1px solid #dcdce3;color:#16161c}
+html.light .verification-header button{background:#f1f1f5;color:#16161c}
+html.light .verification-intro p{color:#16161c}
+html.light #verificationForm label{color:#16161c}
+html.light #verificationForm input,html.light #verificationForm textarea{background:#f1f1f5;color:#16161c;border:1px solid #dcdce3}
+html.light #verificationForm input::placeholder,html.light #verificationForm textarea::placeholder{color:#5c5c68}
+html.light .verification-notice p{color:#5c5c68}
+html.light .comments-box{background:#ffffff;color:#16161c}
+html.light .comments-header{border-bottom:1px solid #dcdce3}
+html.light .comments-header button{color:#16161c}
+html.light .comment-item{background:#f1f1f5}
+html.light .comment-item p{color:#16161c}
+html.light .comment-input-area{border-top:1px solid #dcdce3}
+html.light .comment-input-area input{background:#f1f1f5;border:1px solid #dcdce3;color:#16161c}
+html.light .bottom-nav{background:rgba(255,255,255,0.97)}
+html.light .profile-settings-box,html.light .verification-box{background:#ffffff;color:#16161c}
+html.light .profile-settings-header button,html.light .verification-header button{color:#16161c}
+html.light .settings-group{background:#f1f1f5}
+html.light .settings-action-btn,html.light .settings-toggle-row{color:#16161c}
+html.light .settings-toggle-row small{color:#5c5c68}
+html.light .settings-logout{background:#f1f1f5}
+html.light body{background:#f4f4f7;color:#16161c}
+html.light .more-btn{background:none;border:0}
+html.light #socialPanel{background:#f4f4f7!important;color:#16161c!important}
+html.light #socialPanel #panelClose,html.light #socialPanel [data-list]{color:#16161c!important}
+html.light #socialPanel [style*="#1d1a2b"]{background:#e8e2ff!important}
+html.light #socialPanel input,html.light #verificationForm input,html.light #verificationForm textarea{border:1px solid #dcdce3!important;background:#fff;color:#16161c}
+html.saver .post-image{filter:blur(18px);max-height:180px;cursor:pointer}
+html.saver .post-image.shown{filter:none;max-height:none}
+`;
+document.head.appendChild(extraStyle);
+
+function applyDisplayPrefs() {
+  document.documentElement.classList.toggle("light", read("dl_light", false));
+  document.documentElement.classList.toggle("saver", read("dl_saver", false));
+  document.body.style.zoom = read("dl_big", false) ? "1.15" : "";
+  menuItems.forEach(([button, label]) => {
+    button.lastChild.textContent = typeof label === "function" ? label() : label;
+  });
+}
+
+const menuItems = [];
+const dropdown = document.querySelector(".profile-more-dropdown");
+
+function addMenu(icon, label, action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "profile-menu-option";
+  button.innerHTML = `<span>${icon}</span>`;
+  button.appendChild(document.createTextNode(""));
+  button.addEventListener("click", () => {
+    closeProfileMoreMenu();
+    action();
+  });
+  dropdown?.appendChild(button);
+  menuItems.push([button, label]);
+}
+
+function toggle(key) {
+  store(key, !read(key, false));
+  applyDisplayPrefs();
+}
+
+const textPage = (title, lines) => openPanel(title,
+  lines.map(line => `<p style="margin:12px 0;line-height:1.5">${line}</p>`).join(""));
+
+async function openSaved() {
+  openPanel("Publications enregistrées", `<div id="savedList">${note("Chargement...")}</div>`);
+  panelReload = openSaved;
+  const list = panelBody.querySelector("#savedList");
+  const ids = savedIds();
+  if (!ids.length) {
+    list.innerHTML = note("Aucune publication enregistrée. Touche ☆ sous une publication.");
+    return;
+  }
+  const { data, error } = await supabaseClient.from("posts").select(POST_FIELDS).in("id", ids);
+  if (error) {
+    list.innerHTML = note("Chargement impossible : " + error.message);
+    return;
+  }
+  const authors = await fetchProfiles(data.map(row => row.user_id));
+  memberPosts = data.map(row => toPost(row, authors, currentUser.id));
+  list.innerHTML = memberPosts.length
+    ? memberPosts.map(createPostHTML).join("")
+    : note("Ces publications n'existent plus.");
+}
+
+async function myPosts() {
+  const { data, error } = await supabaseClient.from("posts")
+    .select(POST_FIELDS).eq("user_id", currentUser.id)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+async function openStats() {
+  openPanel("Mes statistiques", note("Chargement..."));
+  try {
+    const data = await myPosts();
+    const sum = key => data.reduce((total, post) => total + post[key].length, 0);
+    textPage("Mes statistiques", [
+      `Publications : <strong>${data.length}</strong>`,
+      `J'aime reçus : <strong>${sum("post_likes")}</strong>`,
+      `Commentaires reçus : <strong>${sum("comments")}</strong>`,
+      `Abonnés : <strong>${profile.followers}</strong>`,
+      `Abonnements : <strong>${profile.following}</strong>`
+    ]);
+  } catch (error) {
+    panelBody.innerHTML = note("Chargement impossible : " + error.message);
+  }
+}
+
+async function openGallery() {
+  openPanel("Mes photos", note("Chargement..."));
+  try {
+    const photos = (await myPosts()).filter(post => post.image_url);
+    panelBody.innerHTML = photos.length
+      ? `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">${photos.map(post =>
+          `<a href="${escapeHTML(post.image_url)}" target="_blank" rel="noopener"><img src="${escapeHTML(post.image_url)}" alt="Ma photo" style="width:100%;aspect-ratio:1;object-fit:cover"></a>`).join("")}</div>`
+      : note("Aucune photo publiée pour le moment.");
+  } catch (error) {
+    panelBody.innerHTML = note("Chargement impossible : " + error.message);
+  }
+}
+
+function openPassword() {
+  openPanel("Mot de passe", `
+    <input id="newPassword" type="password" placeholder="Nouveau mot de passe (6 caractères minimum)" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:0">
+    <button id="savePassword" style="${actionStyle};margin-top:12px">Enregistrer</button>`);
+  panelBody.querySelector("#savePassword").addEventListener("click", async () => {
+    const password = panelBody.querySelector("#newPassword").value;
+    if (password.length < 6) return alert("6 caractères minimum.");
+    const { error } = await supabaseClient.auth.updateUser({ password });
+    if (error) return alert("Changement impossible : " + error.message);
+    closePanel();
+    alert("Mot de passe enregistré.");
+  });
+}
+
+async function downloadData() {
+  const [posts, comments] = await Promise.all([
+    supabaseClient.from("posts").select("content, image_url, created_at").eq("user_id", currentUser.id),
+    supabaseClient.from("comments").select("content, created_at").eq("user_id", currentUser.id)
+  ]);
+  if (posts.error || comments.error) return alert("Téléchargement impossible.");
+  const file = new Blob([JSON.stringify({
+    profil: { nom: profile.name, pseudo: profile.username, bio: profile.bio },
+    publications: posts.data,
+    commentaires: comments.data
+  }, null, 2)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = "mes-donnees-dreamlife.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+addMenu("🌓", () => read("dl_light", false) ? "Mode nuit" : "Mode clair", () => toggle("dl_light"));
+addMenu("🔠", () => read("dl_big", false) ? "Texte normal" : "Texte plus grand", () => toggle("dl_big"));
+addMenu("📶", () => read("dl_saver", false) ? "Désactiver l'économie de données" : "Économie de données", () => toggle("dl_saver"));
+addMenu("★", "Publications enregistrées", openSaved);
+addMenu("📊", "Mes statistiques", openStats);
+addMenu("🖼️", "Mes photos", openGallery);
+addMenu("🔑", "Changer le mot de passe", openPassword);
+addMenu("⬇️", "Télécharger mes données", downloadData);
+addMenu("📜", "Règles de la communauté", () => textPage("Règles de la communauté", [
+  "Respecte les autres : pas d'insultes, de harcèlement ni de menaces.",
+  "Publie tes propres photos, ou des photos que tu as le droit de partager.",
+  "Pas de contenu violent, sexuel ou trompeur.",
+  "Touche ⚑ pour signaler une publication. L'administrateur peut la supprimer."
+]));
+addMenu("❓", "Aide", () => textPage("Aide", [
+  "<strong>Publier</strong> : bouton + en bas de l'écran.",
+  "<strong>Trouver un membre</strong> : bouton Amis.",
+  "<strong>Voir un profil</strong> : touche le nom de la personne.",
+  "<strong>Enregistrer une publication</strong> : bouton ☆.",
+  "<strong>Story</strong> : « Votre story » en haut de l'accueil, visible 24 heures."
+]));
+
+panelBody.addEventListener("click", event => {
+  if (event.target.classList.contains("post-image")) event.target.classList.add("shown");
+});
+postsList?.addEventListener("click", event => {
+  if (event.target.classList.contains("post-image")) event.target.classList.add("shown");
+});
+
+applyDisplayPrefs();
+
+// Ouvre le profil indiqué dans un lien partagé (?u=pseudo)
+let sharedName = new URLSearchParams(window.location.search).get("u");
+async function openSharedProfile() {
+  if (!sharedName || !currentUser) return;
+  const username = sharedName;
+  sharedName = null;
+  const { data } = await supabaseClient.from("profiles")
+    .select("id").eq("username", username).maybeSingle();
+  if (data) openProfile(data.id);
+}
+
+
+// =================================
+// MENU ⋯ DES PUBLICATIONS
+// =================================
+
+const postStyle = document.createElement("style");
+postStyle.textContent = `
+.dl-post .post-image{width:calc(100% + 32px);max-width:none;margin:12px -16px;border-radius:0;max-height:520px}
+.dl-post .post-text{margin:12px 0}
+.dl-more{background:none;border:0;color:inherit;font-size:26px;line-height:1;padding:4px 8px}
+.dl-actions{display:flex;align-items:center;gap:20px;padding-top:8px}
+.dl-actions button{display:flex;align-items:center;gap:6px;background:none;border:0;padding:4px 0;color:inherit;font-size:14px;font-weight:600}
+.dl-actions .dl-liked{color:#e1306c}
+.dl-actions .dl-save{margin-left:auto}
+#postSheet{position:fixed;inset:0;z-index:940;display:flex;align-items:flex-end;background:rgba(0,0,0,.6)}
+#postSheet[hidden]{display:none}
+#postSheet>div{width:100%;max-height:80vh;overflow-y:auto;padding:10px 12px 24px;border-radius:22px 22px 0 0;background:#1d1d28;color:#fff}
+#postSheet button{display:block;width:100%;text-align:left;padding:14px 10px;background:none;border:0;color:inherit;font-size:16px}
+#postSheet button.danger{color:#ff5c7a}
+html.light #postSheet>div{background:#fff;color:#16161c}
+`;
+document.head.appendChild(postStyle);
+
+const sheet = document.createElement("div");
+sheet.id = "postSheet";
+sheet.hidden = true;
+document.body.appendChild(sheet);
+sheet.addEventListener("click", event => {
+  if (event.target === sheet) sheet.hidden = true;
+});
+
+async function reloadViews() {
+  await loadPosts();
+}
+
+async function updatePost(id, changes) {
+  const { error } = await supabaseClient.from("posts").update(changes).eq("id", id);
+  if (error) return alert("Modification impossible : " + error.message);
+  await reloadViews();
+}
+
+function showSheet(actions) {
+  sheet.innerHTML = "<div></div>";
+  actions.forEach(action => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = action.label;
+    if (action.danger) button.className = "danger";
+    button.addEventListener("click", () => {
+      sheet.hidden = true;
+      action.run();
+    });
+    sheet.firstChild.appendChild(button);
+  });
+  sheet.hidden = false;
+}
+
+function openPostMenu(id) {
+  const post = findPost(id);
+  if (!post || !currentUser) return;
+  const saved = savedIds().includes(id);
+  const actions = [];
+  const add = (label, run, danger) => actions.push({ label, run, danger });
+
+  add(saved ? "🔖 Retirer des enregistrements" : "🔖 Enregistrer", () => {
+    const list = savedIds();
+    store("dl_saved_" + currentUser.id, saved ? list.filter(item => item !== id) : [id, ...list]);
+    return reloadViews();
+  });
+  add("↗️ Partager", () => sharePost(post));
+  if (post.text) add("📋 Copier le texte", async () => {
+    try {
+      await navigator.clipboard.writeText(post.text);
+      alert("Texte copié.");
+    } catch (error) {
+      alert("Copie impossible sur cet appareil.");
+    }
+  });
+  if (post.image) add("🖼️ Ouvrir la photo", () => window.open(post.image, "_blank", "noopener"));
+
+  if (post.isOwn) {
+    add("✏️ Modifier le texte", async () => {
+      const text = prompt("Modifier la publication :", post.text);
+      if (text === null) return;
+      if (!text.trim() && !post.image) return alert("La publication ne peut pas être vide.");
+      const { error } = await supabaseClient.from("posts")
+        .update({ content: text.trim() }).eq("id", id);
+      if (error) return alert("Modification impossible : " + error.message);
+      await reloadViews();
+    });
+    add("👁️ Qui peut voir", () => showSheet(Object.entries(AUDIENCES).map(([value, label]) => ({
+      label: label + (post.visibility === value ? " ✓" : ""),
+      run: () => updatePost(id, { visibility: value })
+    }))));
+    add(post.allowComments ? "💬 Désactiver les commentaires" : "💬 Activer les commentaires",
+      () => updatePost(id, { allow_comments: !post.allowComments }));
+  } else {
+    add("👤 Voir le profil", () => openProfile(post.authorId));
+    add("🙈 Masquer cette publication", () => {
+      store("dl_hidden_" + currentUser.id, [id, ...hiddenIds()]);
+      renderPosts();
+    });
+    add("⚑ Signaler", () => proxy("report", id), true);
+  }
+  if (post.isOwn || profile.isAdmin) add("🗑️ Supprimer", () => proxy("delete", id), true);
+
+  showSheet(actions);
+}
+
+// Réutilise le signalement et la suppression existants
+function proxy(type, id) {
+  const button = document.createElement("button");
+  button.dataset[type] = id;
+  return handlePostActions({ target: button });
+}
+
+async function sharePost(post) {
+  const text = post.text || "Une publication sur DreamLife";
+  const url = window.location.origin + window.location.pathname;
+  try {
+    if (navigator.share) await navigator.share({ title: "DreamLife", text, url });
+    else {
+      await navigator.clipboard.writeText(text + " " + url);
+      alert("Lien copié.");
+    }
+  } catch (error) {
+    if (error.name !== "AbortError") alert("Partage impossible.");
+  }
+}
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("[data-menu]");
+  if (button) openPostMenu(button.dataset.menu);
+});
+
+const visibilityInfo = document.querySelector("#profileVisibility")?.closest("label")?.querySelector("span");
+if (visibilityInfo) {
+  visibilityInfo.innerHTML = "Audience par défaut<small>Pour tes prochaines publications</small>";
+  const option = document.querySelector('#profileVisibility option[value="private"]');
+  if (option) option.textContent = "Amis";
+}
+
+
+// =================================
+// FENÊTRE « NOUVELLE PUBLICATION »
+// =================================
+
+var createWindow = document.createElement("div");
+createWindow.id = "createWindow";
+createWindow.hidden = true;
+createWindow.innerHTML = `<div>
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <h3 style="margin:0">Nouvelle publication</h3>
+    <button type="button" id="closeCreate" aria-label="Fermer" style="background:none;border:0;color:inherit;font-size:26px">✕</button>
+  </div>
+</div>`;
+document.body.appendChild(createWindow);
+
+const createStyle = document.createElement("style");
+createStyle.textContent = `
+#createWindow{position:fixed;inset:0;z-index:850;display:flex;align-items:flex-start;background:rgba(0,0,0,.7)}
+#createWindow[hidden]{display:none}
+#createWindow>div{width:100%;max-height:90vh;overflow-y:auto;box-sizing:border-box;padding:16px;border-radius:0 0 22px 22px;background:#14141c;color:#fff}
+#createWindow .composer{margin:12px 0}
+#createWindow #photoPreview img{max-width:100%;max-height:40vh}
+#createTrigger{display:block;width:100%;text-align:left;margin-bottom:14px;padding:15px 18px;border-radius:24px;border:1px solid #2a2a35;background:#19191f;color:#a5a5b0;font-size:15px}
+html.light #createWindow>div{background:#fff;color:#16161c}
+html.light #createTrigger{background:#fff;border-color:#dcdce3;color:#5c5c68}
+`;
+document.head.appendChild(createStyle);
+
+// Le bouton discret qui remplace la zone de publication sur l'accueil
+const createTrigger = document.createElement("button");
+createTrigger.type = "button";
+createTrigger.id = "createTrigger";
+createTrigger.textContent = "Qu'est-ce que vous avez en tête ?";
+feedSection?.prepend(createTrigger);
+
+createWindow.firstElementChild.append(
+  ...[composer, photoPreview, audienceBar].filter(Boolean)
+);
+
+function openCreate() {
+  if (!currentUser) return;
+  if (composer) composer.hidden = false;
+  if (photoPreview) photoPreview.hidden = false;
+  createWindow.hidden = false;
+  postInput?.focus();
+}
+
+// Le texte et la photo restent en brouillon si on ferme la fenêtre
+function closeCreate() {
+  if (createWindow) createWindow.hidden = true;
+}
+
+createTrigger.addEventListener("click", openCreate);
+document.getElementById("createBtn")?.addEventListener("click", openCreate);
+createWindow.querySelector("#closeCreate").addEventListener("click", closeCreate);
+
+if (createPostBtn) {
+  createPostBtn.textContent = "Publier";
+  createPostBtn.style.cssText = "width:auto;padding:0 16px;font-size:14px;font-weight:700";
+}
