@@ -2586,7 +2586,7 @@ createTrigger.textContent = "Qu'est-ce que vous avez en tête ?";
 feedSection?.prepend(createTrigger);
 
 createWindow.firstElementChild.append(
-  ...[composer, photoPreview, audienceBar].filter(Boolean)
+  ...[composer, photoPreview].filter(Boolean)
 );
 
 function openCreate() {
@@ -3081,7 +3081,7 @@ addPhoto.id = "addPhotoBtn";
 addPhoto.className = "settings-action-btn";
 addPhoto.innerHTML = "<span>🖼️ Ajouter une photo</span><span>›</span>";
 addPhoto.addEventListener("click", () => photoInput?.click());
-createWindow.firstElementChild.insertBefore(addPhoto, audienceBar);
+createWindow.firstElementChild.appendChild(addPhoto);
 
 // Onglets « Photos » et « Textes »
 let profileTab = "photos";
