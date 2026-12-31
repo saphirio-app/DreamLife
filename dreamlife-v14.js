@@ -526,7 +526,6 @@ audienceBar.innerHTML = `
     ${Object.entries(AUDIENCES).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}
   </select></label>
   <label><input type="checkbox" id="postComments" checked> Commentaires</label>`;
-document.querySelector(".composer")?.after(audienceBar);
 const audienceSelect = audienceBar.querySelector("#postAudience");
 const commentsToggle = audienceBar.querySelector("#postComments");
 
@@ -553,7 +552,7 @@ async function createPost() {
       user_id: currentUser.id,
       content: text,
       visibility: audienceSelect.value,
-      allow_comments: commentsToggle.checked,
+      allow_comments: read("dl_comments", true),
       image_url: uploaded?.url || null
     });
 
@@ -2233,7 +2232,10 @@ document.head.appendChild(extraStyle);
 function applyDisplayPrefs() {
   document.documentElement.classList.toggle("light", read("dl_light", false));
   document.documentElement.classList.toggle("saver", read("dl_saver", false));
-  document.body.style.zoom = read("dl_big", false) ? "1.15" : "";
+  const size = read("dl_size", read("dl_big", false) ? "grand" : "moyen");
+  document.body.style.zoom = { petit: "0.9", grand: "1.15" }[size] || "";
+  document.getElementById("textSize").value = size;
+  document.getElementById("defaultComments").checked = read("dl_comments", true);
   menuItems.forEach(([button, label]) => {
     button.lastChild.textContent = typeof label === "function" ? label() : label;
   });
@@ -2260,6 +2262,14 @@ function toggle(key) {
   store(key, !read(key, false));
   applyDisplayPrefs();
 }
+
+document.getElementById("textSize")?.addEventListener("change", event => {
+  store("dl_size", event.target.value);
+  applyDisplayPrefs();
+});
+document.getElementById("defaultComments")?.addEventListener("change", event => {
+  store("dl_comments", event.target.checked);
+});
 
 const textPage = (title, lines) => openPanel(title,
   lines.map(line => `<p style="margin:12px 0;line-height:1.5">${line}</p>`).join(""));
@@ -2356,7 +2366,7 @@ async function downloadData() {
 }
 
 addMenu("🌓", () => read("dl_light", false) ? "Mode nuit" : "Mode clair", () => toggle("dl_light"));
-addMenu("🔠", () => read("dl_big", false) ? "Texte normal" : "Texte plus grand", () => toggle("dl_big"));
+addMenu("🔠", "Taille du texte", openSettings);
 addMenu("📶", () => read("dl_saver", false) ? "Désactiver l'économie de données" : "Économie de données", () => toggle("dl_saver"));
 addMenu("★", "Publications enregistrées", openSaved);
 addMenu("📊", "Mes statistiques", openStats);
@@ -2849,7 +2859,7 @@ function categories() {
     ]],
     ["Affichage et langue", [
       ["🌓", read("dl_light", false) ? "Mode nuit" : "Mode clair", () => toggle("dl_light")],
-      ["🔠", read("dl_big", false) ? "Texte normal" : "Texte plus grand", () => toggle("dl_big")],
+      ["🔠", "Taille du texte", openSettings],
       ["📶", read("dl_saver", false) ? "Désactiver l'économie de données" : "Économie de données", () => toggle("dl_saver")],
       ["🌍", "Langue", openLanguages]
     ]],

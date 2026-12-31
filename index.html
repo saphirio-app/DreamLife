@@ -115,7 +115,6 @@
 
     <header class="topbar">
       <div class="brand">
-        <span class="brand-icon">▷</span>
         <span>DreamLife</span>
       </div>
 
@@ -338,6 +337,9 @@
             <label class="settings-toggle-row"><span>Notifications</span><input type="checkbox" id="profileNotificationsToggle" checked></label>
             <label class="settings-toggle-row"><span>Visibilité<small>Le mode privé n’est pas encore appliqué</small></span>
               <select id="profileVisibility" class="settings-select"><option value="public">Public</option><option value="private">Privé</option></select></label>
+            <label class="settings-toggle-row"><span>Commentaires<small>Sur tes prochaines publications</small></span><input type="checkbox" id="defaultComments" checked></label>
+            <label class="settings-toggle-row"><span>Taille du texte</span>
+              <select id="textSize" class="settings-select"><option value="petit">Petit</option><option value="moyen">Moyen</option><option value="grand">Grand</option></select></label>
             <button type="button" id="saveProfileSettingsBtn" class="settings-save-btn">Enregistrer les préférences</button>
           </div>
 
@@ -404,7 +406,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Application DreamLife -->
-  <script src="dreamlife-v14.js"></script>
+  <script src="dreamlife-v14.js?v=2"></script>
 
 </body>
 </html>
