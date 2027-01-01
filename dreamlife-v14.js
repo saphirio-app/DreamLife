@@ -2961,7 +2961,7 @@ function openHidden() {
 
 const legal = (title, lines) => () => textPage(title, lines);
 
-const privacyPage = legal("Politique de confidentialité", [
+let privacyPage = legal("Politique de confidentialité", [
   "<strong>Données enregistrées</strong> : adresse e-mail, nom, pseudo, biographie, photos, publications, commentaires, abonnements et messages.",
   "<strong>Usage</strong> : faire fonctionner DreamLife. Les données sont hébergées par Supabase, le site par GitHub.",
   "<strong>Visibilité</strong> : ton profil est visible par les membres. Tu choisis qui voit chaque publication.",
@@ -2970,7 +2970,7 @@ const privacyPage = legal("Politique de confidentialité", [
   "<strong>Tes droits</strong> : tu peux télécharger tes données. Pour supprimer ton compte, écris à @henrijoel."
 ]);
 
-const termsPage = legal("Conditions d'utilisation", [
+let termsPage = legal("Conditions d'utilisation", [
   "DreamLife est réservé aux personnes d'au moins 13 ans.",
   "Tu es responsable de ce que tu publies et tu dois avoir le droit de le partager.",
   "Le harcèlement, la haine, la violence, les contenus sexuels et les arnaques sont interdits.",
@@ -3732,8 +3732,15 @@ const legalPage = (title, sections) => openPanel(title,
 
 function aboutPage() {
   legalPage("À propos", [
-    ["DreamLife", "Un réseau social pour partager, découvrir et s'inspirer : publications, stories, abonnements et discussions entre amis."],
-    ["Qui sommes-nous ?", "DreamLife est un projet de YOUNG SMART WORLD (YSW), un groupe basé au Togo."]
+    ["Bienvenue sur DreamLife", "DreamLife est un réseau social né au Togo. Son idée tient en trois mots : partager, découvrir et s'inspirer. C'est un espace pour raconter ton quotidien, montrer ce que tu aimes, suivre les personnes qui comptent pour toi et rester en contact avec tes amis, dans une interface simple."],
+    ["Notre histoire", "DreamLife est un projet de YOUNG SMART WORLD (YSW), un groupe de jeunes amis qui veulent apprendre en créant leurs propres applications. Le projet est encore jeune : il grandit avec les idées et les remarques de ceux qui l'utilisent."],
+    ["Notre vision", "Nous voulons montrer que des jeunes peuvent construire au Togo des outils utiles, et offrir un lieu où chacun s'exprime avec respect."],
+    ["Publier et découvrir", "Publie des textes et des photos, ajoute des stories, aime, commente, enregistre et partage. Le fil « Pour toi » met en avant des publications selon ce que tu aimes, leur popularité et leur fraîcheur."],
+    ["Discuter avec tes amis", "Quand vous êtes abonnés l'un à l'autre, vous pouvez vous écrire, envoyer des photos et des emojis, répondre à un message précis et en épingler. Les nouveaux messages marqués 🔒 sont chiffrés de bout en bout."],
+    ["Une application à ton goût", "Choisis le mode clair ou sombre, la taille du texte, l'économie de données, tes notifications et le public de tes publications."],
+    ["Ta sécurité", "Tu peux bloquer une personne, signaler une publication ou un problème, et supprimer ton compte. Des règles de la communauté protègent tout le monde, en particulier les mineurs."],
+    ["Ce que nous ne proposons pas", "Il n'y a ni appels ni envoi de vidéos dans les discussions : nous voulons une messagerie légère et simple."],
+    ["Aide-nous à progresser", "Une idée, un bug ou une question ? Utilise « Signaler un problème » dans les paramètres ou écris-nous. Merci de faire partie de l'aventure DreamLife."]
   ]);
 }
 
@@ -3746,6 +3753,9 @@ termsPage = () => legalPage("Conditions d'utilisation", [
   ["6. Certification", "Le badge est gratuit, n'est pas garanti et peut être retiré."],
   ["7. Disponibilité", "DreamLife est un projet en développement : des pannes, erreurs ou pertes de données sont possibles. Cela ne limite pas les droits que la loi te garantit."],
   ["8. Fin du compte", "Tu peux supprimer ton compte dans Paramètres, rubrique Sécurité."],
+  ["Ce qui est interdit", "Il est interdit de pirater ou surcharger l'application, de créer des comptes automatiques, de collecter les données des membres, de diffuser des virus ou de contourner un blocage ou une suspension."],
+  ["Tes échanges avec les autres", "Chaque membre est responsable de ce qu'il publie et envoie. Reste prudent : ne partage jamais ton mot de passe, ton code de récupération ou de l'argent avec un inconnu."],
+  ["Respect des créations", "Ne publie pas les photos, textes ou œuvres d'autrui sans autorisation. Si quelqu'un utilise ton contenu, écris-nous avec les détails."],
   ["9. Changements et droit applicable", "Les changements importants seront annoncés dans l'application. Le droit togolais s'applique."]
 ]);
 
@@ -3758,6 +3768,9 @@ privacyPage = () => legalPage("Politique de confidentialité", [
   ["Prestataires", "Supabase (comptes, base de données, fichiers) et GitHub Pages (site). Les données peuvent être traitées hors du Togo. Nous ne vendons pas tes données."],
   ["Sur ton appareil", "Tes préférences, ta session, ta clé de discussion et les publications déjà vues sont gardées dans le navigateur."],
   ["Conservation", "Tant que ton compte existe. Après sa suppression, certains fichiers ou sauvegardes techniques peuvent subsister ; écris-nous pour demander leur effacement."],
+  ["Tes choix", "Tu peux modifier ton profil, choisir le public de tes publications, couper des notifications, bloquer une personne, télécharger certaines de tes données et supprimer ton compte."],
+  ["Sécurité", "La connexion est protégée (HTTPS) et des règles limitent l'accès à la base de données. Aucun système n'est parfaitement sûr : choisis un mot de passe unique et protège ton téléphone."],
+  ["Mineurs", "DreamLife est réservée aux 13 ans et plus. Un parent peut nous écrire pour demander la suppression des données d'un enfant."],
   ["Tes droits", "Selon la loi togolaise n° 2019-014 sur les données personnelles, tu peux demander l'accès, la correction ou la suppression de tes données, ou t'opposer à leur traitement. Écris-nous. Tu peux aussi saisir l'IPDCP, l'autorité togolaise de protection des données."]
 ]);
 
@@ -3767,6 +3780,9 @@ const rulesPage = () => legalPage("Règles de la communauté", [
   ["Contenus interdits", "Pas de nudité, de violence choquante, d'incitation à se faire du mal, de drogues, d'armes à vendre ni d'activité illégale."],
   ["Honnêteté", "Pas d'arnaques, de faux comptes, de spam ni de fausses informations nuisibles."],
   ["Vie privée", "Ne publie pas les photos ou informations privées d'une personne sans son accord."],
+  ["Photos et stories", "Vérifie avant de publier : évite d'afficher ton adresse, tes documents, ton numéro ou des informations sur ton école."],
+  ["Discussions privées", "Les règles s'appliquent aussi en privé. N'insiste pas si quelqu'un ne répond pas, et ne transfère pas ses messages ou photos pour lui nuire."],
+  ["En cas d'infraction", "Selon la gravité, nous pouvons retirer un contenu, suspendre ou supprimer un compte, et prévenir les autorités lorsque quelqu'un est en danger."],
   ["Agir", "Bloque la personne et signale le contenu ou le problème. En cas de danger immédiat, contacte la police."]
 ]);
 
