@@ -262,7 +262,7 @@ const ICONS = {
 function createPostHTML(post) {
   const saved = savedIds().includes(post.id);
   return `
-    <article class="post-card dl-post">
+    <article class="post-card dl-post" data-view-id="${post.id}">
       <div class="post-header">
         <div class="post-avatar" data-profile="${post.authorId}" style="overflow:hidden;cursor:pointer">${post.avatar
           ? `<img src="${escapeHTML(post.avatar)}" alt="" style="width:100%;height:100%;object-fit:cover">`
@@ -298,6 +298,7 @@ function renderPosts() {
     postsList.innerHTML = visible.length
       ? visible.map(createPostHTML).join("")
       : `<p style="text-align:center;color:#a5a5b0;padding:25px;">${feedMessage}</p>`;
+    postsList.querySelectorAll("[data-view-id]").forEach(card => viewObserver.observe(card));
   }
   renderProfilePosts();
 }
@@ -2344,19 +2345,100 @@ async function myPosts() {
 async function openStats() {
   openPanel("Mes statistiques", note("Chargement..."));
   try {
-    const data = await myPosts();
-    const sum = key => data.reduce((total, post) => total + post[key].length, 0);
-    textPage("Mes statistiques", [
-      `Publications : <strong>${data.length}</strong>`,
-      `J'aime reçus : <strong>${sum("post_likes")}</strong>`,
-      `Commentaires reçus : <strong>${sum("comments")}</strong>`,
-      `Abonnés : <strong>${profile.followers}</strong>`,
-      `Abonnements : <strong>${profile.following}</strong>`
+    const mine = await myPosts();
+    const ids = mine.map(post => post.id);
+    const rows = async (table, fields, column, values) => {
+      const { data, error } = await supabaseClient.from(table).select(fields).in(column, values).limit(1000);
+      return error ? null : data;
+    };
+    const [likes, comments, views, follows] = await Promise.all([
+      rows("post_likes", "post_id, created_at", "post_id", ids),
+      rows("comments", "post_id, created_at", "post_id", ids),
+      rows("post_views", "post_id, created_at", "post_id", ids.map(String)),
+      rows("follows", "created_at", "following_id", [currentUser.id])
     ]);
+    drawStats({ mine, likes, comments, views, follows, tab: "compte", days: 7, post: null });
   } catch (error) {
     panelBody.innerHTML = note("Chargement impossible : " + error.message);
   }
 }
+
+function drawStats(st) {
+  const hours = st.days * 24;
+  const recent = date => !st.days || Date.now() - new Date(date) <= hours * 36e5;
+  const ofPost = (list, post) => list.filter(row => String(row.post_id) === String(post.id));
+  // Sans date sur les réactions, on compte celles des publications de la période
+  const count = (list, key, post) => {
+    if (list) return ofPost(list, post).filter(row => recent(row.created_at)).length;
+    return post && key && (st.post || recent(post.created_at)) ? post[key].length : 0;
+  };
+  const figures = post => ({
+    views: st.views ? count(st.views, null, post) : null,
+    likes: count(st.likes, "post_likes", post),
+    comments: count(st.comments, "comments", post)
+  });
+  const list = st.post ? [st.post] : st.mine;
+  const total = key => list.reduce((sum, post) => sum + (figures(post)[key] || 0), 0);
+  const views = total("views"), likes = total("likes"), comments = total("comments");
+  const box = "background:rgba(127,127,127,.14);border-radius:14px;padding:13px";
+  const card = (label, value) => `<div style="${box}"><strong style="font-size:22px">${value}</strong><br><small>${label}</small></div>`;
+  const chip = (name, value, label) => `<button type="button" data-${name}="${value}" style="flex:1;border:0;border-radius:18px;padding:9px 4px;color:inherit;background:${String(st[name]) === String(value) ? "#2563eb;color:#fff" : "rgba(127,127,127,.18)"}">${label}</button>`;
+  const title = post => escapeHTML((post.content || "Photo").slice(0, 60));
+
+  // Graphique : réactions et vues réparties sur la période
+  const dated = [st.views, st.likes, st.comments].filter(Boolean).flat()
+    .filter(row => list.some(post => String(post.id) === String(row.post_id)) && recent(row.created_at));
+  const steps = st.days === 1 ? 8 : st.days === 7 ? 7 : 10;
+  const span = hours * 36e5 / steps;
+  const bars = st.days ? Array.from({ length: steps }, (_, i) =>
+    dated.filter(row => steps - 1 - Math.floor((Date.now() - new Date(row.created_at)) / span) === i).length) : [];
+  const max = Math.max(1, ...bars);
+
+  let body = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    ${card("Vues", st.views ? views : "—")}${card("J’aime", likes)}
+    ${card("Commentaires", comments)}${card("Taux d’engagement", views ? Math.min(100, Math.round((likes + comments) / views * 100)) + " %" : "—")}</div>`;
+  if (st.days) body += `<h4>Activité</h4><div style="${box};display:flex;align-items:flex-end;gap:5px;height:90px">
+    ${bars.map(n => `<div style="flex:1;border-radius:4px;background:#2563eb;height:${Math.max(3, n / max * 80)}px"></div>`).join("")}</div>
+    <small>De « il y a ${st.days === 1 ? "24 h" : st.days + " jours"} » à maintenant</small>`;
+
+  if (st.tab === "publications" && !st.post) {
+    body = st.mine.length ? st.mine.map(post => {
+      const f = figures(post);
+      return `<button type="button" data-statpost="${post.id}" style="${box};display:block;width:100%;text-align:left;border:0;color:inherit;margin-bottom:8px">
+        ${title(post)}<br><small>${f.views ?? "—"} vues · ${f.likes} j’aime · ${f.comments} commentaires ›</small></button>`;
+    }).join("") : note("Aucune publication.");
+  }
+  if (st.tab === "abonnes") {
+    const gained = st.follows?.filter(row => recent(row.created_at)).length;
+    body = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${card("Abonnés", profile.followers)}
+      ${card("Nouveaux sur la période", gained ?? "—")}${card("Abonnements", profile.following)}</div>`;
+  }
+
+  panelBody.innerHTML = (st.post
+    ? `<button type="button" data-back="1" style="border:0;background:none;color:#2563eb;padding:6px 0">‹ Toutes les publications</button><p>${title(st.post)}</p>`
+    : `<div style="display:flex;gap:6px">${chip("tab", "compte", "Compte")}${chip("tab", "publications", "Publications")}${chip("tab", "abonnes", "Abonnés")}</div>`)
+    + `<div style="display:flex;gap:6px;margin:10px 0">${chip("days", 1, "24 h")}${chip("days", 7, "7 j")}${chip("days", 30, "30 j")}${chip("days", 0, "Tout")}</div>` + body;
+
+  panelBody.querySelectorAll("button").forEach(button => button.addEventListener("click", () => {
+    const { tab, days, statpost: post, back } = button.dataset;
+    if (tab) st.tab = tab;
+    if (days !== undefined) st.days = Number(days);
+    if (post) st.post = st.mine.find(item => String(item.id) === post);
+    if (back) st.post = null;
+    drawStats(st);
+  }));
+}
+
+// Une vue : publication d'un autre membre visible à moitié à l'écran
+const viewed = new Set();
+const viewObserver = new IntersectionObserver(entries => entries.forEach(entry => {
+  const id = entry.target.dataset.viewId;
+  const post = posts.find(item => String(item.id) === id);
+  if (!entry.isIntersecting || !currentUser || !post || post.isOwn || viewed.has(id)) return;
+  viewed.add(id);
+  supabaseClient.from("post_views").upsert({ post_id: id, user_id: currentUser.id },
+    { onConflict: "post_id,user_id", ignoreDuplicates: true }).then(() => {});
+}), { threshold: 0.5 });
 
 async function openGallery() {
   openPanel("Mes photos", note("Chargement..."));
@@ -3769,6 +3851,7 @@ privacyPage = () => legalPage("Politique de confidentialité", [
   ["Responsable", "YOUNG SMART WORLD (YSW), Togo."],
   ["Données enregistrées", "E-mail, nom, pseudo, bio, photo ; publications, stories, commentaires, j'aime, abonnements, notifications ; messages ; blocages, signalements et demandes de certification. Nos hébergeurs peuvent aussi enregistrer des données techniques comme l'adresse IP."],
   ["Pourquoi", "Faire fonctionner ton compte, afficher les contenus, protéger la communauté et classer le fil « Pour toi » selon tes j'aime, la popularité, la fraîcheur et ce que tu as déjà vu."],
+  ["Statistiques", "Quand tu regardes la publication d'un autre membre, une vue est enregistrée. Son auteur voit des totaux dans ses statistiques."],
   ["Messages", "Les messages et photos de discussion marqués 🔒 sont chiffrés de bout en bout. Les anciens messages sans 🔒 ne le sont pas. Restent visibles dans la base : qui écrit à qui, quand, et les états lu, épinglé ou réponse. Ta clé est gardée sur ton appareil et sa sauvegarde est protégée par ton code de récupération. Ce système n'a pas été audité par un expert indépendant."],
   ["Qui voit quoi", "Une publication publique est visible par les autres membres. Les photos publiées peuvent être accessibles à toute personne qui en a le lien. Les responsables de l'application peuvent accéder aux données non chiffrées pour l'entretien et la modération."],
   ["Prestataires", "Supabase (comptes, base de données, fichiers) et GitHub Pages (site). Les données peuvent être traitées hors du Togo. Nous ne vendons pas tes données."],
