@@ -1514,7 +1514,9 @@ async function openNotifications() {
       story: "a publié une story"
     };
 
-    panelBody.innerHTML = data.length ? data.map(row => {
+    const muted = mutedKinds();
+    const rows = data.filter(row => !muted.includes(row.type));
+    panelBody.innerHTML = rows.length ? rows.map(row => {
       const actor = actors.get(row.actor_id);
       const name = actor?.full_name || "Un membre";
       return `
@@ -3061,7 +3063,7 @@ function openAllSettings() {
         closePanel();
         fromSettings = symbol !== "🚪";
         run();
-        if (symbol === "🌓" || symbol === "📶") openAllSettings();
+        if (symbol === "🌓" || label === "Économie de données") openAllSettings();
       });
       group.appendChild(button);
     });
@@ -3494,3 +3496,108 @@ chatStyle.textContent = `
 #emojiBar button{border:0;background:none;font-size:24px;padding:5px}
 #chatActions button{margin:6px 6px 0 0;padding:9px 13px;border:0;border-radius:18px;background:#2563eb;color:#fff}`;
 document.head.append(chatStyle);
+
+// ===== Blocage, signalement de problème, choix des notifications, suppression =====
+const NOTIF_KINDS = [["like", "J'aime"], ["comment", "Commentaires"], ["message", "Messages"]];
+const notifOn = kind => read("dl_notif_" + kind, true);
+const mutedKinds = () => ["like", "comment"].filter(kind => !notifOn(kind));
+
+// Les choix s'appliquent à la liste des alertes, au compteur et au badge des messages
+const allMessages = unreadMessages;
+unreadMessages = async () => notifOn("message") ? allMessages() : [];
+const allBadge = loadBadge;
+loadBadge = async function () {
+  const muted = mutedKinds();
+  if (!muted.length || !currentUser || !profileSettings.notifications) return allBadge();
+  const { count } = await supabaseClient.from("notifications")
+    .select("*", { count: "exact", head: true })
+    .eq("recipient_id", currentUser.id).eq("is_read", false)
+    .not("type", "in", `(${muted.join()})`);
+  setBadge(count || 0);
+};
+function openNotificationChoices() {
+  openPanel("Notifications", NOTIF_KINDS.map(([kind, label]) =>
+    `<label style="display:flex;justify-content:space-between;padding:14px 4px">${label}
+     <input type="checkbox" data-notif="${kind}" ${notifOn(kind) ? "checked" : ""}></label>`).join(""));
+  panelBody.querySelectorAll("[data-notif]").forEach(box => box.addEventListener("change", () => {
+    store("dl_notif_" + box.dataset.notif, box.checked);
+    loadBadge();
+    loadChatBadge();
+  }));
+}
+
+async function setBlocked(userId, blocked) {
+  const table = supabaseClient.from("blocks");
+  const { error } = blocked
+    ? await table.insert({ blocker_id: currentUser.id, blocked_id: userId })
+    : await table.delete().eq("blocker_id", currentUser.id).eq("blocked_id", userId);
+  if (error) { alert("Action impossible : " + error.message); return false; }
+  await loadPosts();
+  return true;
+}
+
+const profileWithoutBlock = openProfile;
+openProfile = async function (userId) {
+  await profileWithoutBlock(userId);
+  if (!currentUser || userId === currentUser.id || memberId !== userId) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Bloquer";
+  button.style.cssText = "display:block;margin:10px auto;border:0;background:none;color:#ef4444;font-size:14px";
+  button.onclick = async () => {
+    if (confirm("Bloquer cette personne ? Vous ne pourrez plus vous écrire ni voir vos publications.")
+        && await setBlocked(userId, true)) closePanel();
+  };
+  panelBody.querySelector("#memberPosts")?.before(button);
+};
+
+async function openBlocked() {
+  openPanel("Personnes bloquées", note("Chargement..."));
+  const { data, error } = await supabaseClient.from("blocks").select("blocked_id").eq("blocker_id", currentUser.id);
+  if (error) { panelBody.innerHTML = note("Chargement impossible."); return; }
+  const people = await fetchProfiles(data.map(row => row.blocked_id));
+  panelBody.innerHTML = data.length ? "" : note("Tu n'as bloqué personne.");
+  data.forEach(({ blocked_id }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "settings-action-btn";
+    button.textContent = "Débloquer " + (people.get(blocked_id)?.full_name || "ce membre");
+    button.onclick = async () => { if (await setBlocked(blocked_id, false)) openBlocked(); };
+    panelBody.append(button);
+  });
+}
+
+function openProblem() {
+  openPanel("Signaler un problème", `
+    <textarea id="problemText" maxlength="1000" rows="6" placeholder="Décris le problème" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px"></textarea>
+    <button type="button" id="problemSend" style="${actionStyle};margin-top:10px">Envoyer</button>`);
+  const send = panelBody.querySelector("#problemSend");
+  send.onclick = async () => {
+    const message = panelBody.querySelector("#problemText").value.trim();
+    if (!message) return;
+    send.disabled = true;
+    const { error } = await supabaseClient.from("problem_reports").insert({ user_id: currentUser.id, message });
+    send.disabled = false;
+    if (error) return alert("Envoi impossible : " + error.message);
+    alert("Merci, ton signalement est envoyé.");
+    closePanel();
+  };
+}
+
+async function deleteAccount() {
+  if (prompt("Cette action est définitive. Écris SUPPRIMER pour confirmer.") !== "SUPPRIMER") return;
+  const uid = currentUser.id;
+  const { error } = await supabaseClient.rpc("delete_my_account");
+  if (error) return alert("Suppression impossible : " + error.message);
+  await supabaseClient.auth.signOut({ scope: "local" });
+  alert("Ton compte a été supprimé.");
+  location.reload();
+}
+
+const baseCategories = categories;
+categories = () => [...baseCategories(), ["Sécurité", [
+  ["⚙️", "Personnes bloquées", openBlocked],
+  ["📶", "Choisir mes notifications", openNotificationChoices],
+  ["❓", "Signaler un problème", openProblem],
+  ["🚪", "Supprimer mon compte", deleteAccount]
+]]];
