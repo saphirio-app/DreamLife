@@ -3722,3 +3722,55 @@ async function decryptRows(other, rows) {
     }
   }
 }
+
+// ===== À propos et textes légaux =====
+const LEGAL_MAIL = "contact.dreamlifeapp@gmail.com";
+const legalPage = (title, sections) => openPanel(title,
+  `<p><small>Mise à jour : 1er janvier 2027</small></p>` + sections.map(([head, text]) =>
+    `<h4 style="margin:18px 0 6px">${head}</h4><p style="line-height:1.55;margin:0">${text}</p>`).join("")
+  + `<p style="margin-top:20px">Contact : <a href="mailto:${LEGAL_MAIL}">${LEGAL_MAIL}</a></p>`);
+
+function aboutPage() {
+  legalPage("À propos", [
+    ["DreamLife", "Un réseau social pour partager, découvrir et s'inspirer : publications, stories, abonnements et discussions entre amis."],
+    ["Qui sommes-nous ?", "DreamLife est un projet de YOUNG SMART WORLD (YSW), un groupe basé au Togo."]
+  ]);
+}
+
+termsPage = () => legalPage("Conditions d'utilisation", [
+  ["1. Acceptation", "En utilisant DreamLife, projet de YOUNG SMART WORLD (YSW) au Togo, tu acceptes ces conditions et les Règles de la communauté."],
+  ["2. Âge", "Il faut avoir au moins 13 ans. Avant 18 ans, l'accord d'un parent ou tuteur est nécessaire."],
+  ["3. Ton compte", "Donne des informations exactes, protège ton mot de passe et n'usurpe pas l'identité d'autrui. Tu es responsable de l'activité de ton compte."],
+  ["4. Tes contenus", "Tes contenus restent les tiens. Tu nous autorises seulement à les héberger et à les afficher dans DreamLife selon tes réglages. Publie uniquement ce que tu as le droit de partager."],
+  ["5. Modération", "Un contenu ou un compte qui enfreint ces règles ou la loi peut être retiré ou suspendu. Tu peux contester par e-mail."],
+  ["6. Certification", "Le badge est gratuit, n'est pas garanti et peut être retiré."],
+  ["7. Disponibilité", "DreamLife est un projet en développement : des pannes, erreurs ou pertes de données sont possibles. Cela ne limite pas les droits que la loi te garantit."],
+  ["8. Fin du compte", "Tu peux supprimer ton compte dans Paramètres, rubrique Sécurité."],
+  ["9. Changements et droit applicable", "Les changements importants seront annoncés dans l'application. Le droit togolais s'applique."]
+]);
+
+privacyPage = () => legalPage("Politique de confidentialité", [
+  ["Responsable", "YOUNG SMART WORLD (YSW), Togo."],
+  ["Données enregistrées", "E-mail, nom, pseudo, bio, photo ; publications, stories, commentaires, j'aime, abonnements, notifications ; messages ; blocages, signalements et demandes de certification. Nos hébergeurs peuvent aussi enregistrer des données techniques comme l'adresse IP."],
+  ["Pourquoi", "Faire fonctionner ton compte, afficher les contenus, protéger la communauté et classer le fil « Pour toi » selon tes j'aime, la popularité, la fraîcheur et ce que tu as déjà vu."],
+  ["Messages", "Les messages et photos de discussion marqués 🔒 sont chiffrés de bout en bout. Les anciens messages sans 🔒 ne le sont pas. Restent visibles dans la base : qui écrit à qui, quand, et les états lu, épinglé ou réponse. Ta clé est gardée sur ton appareil et sa sauvegarde est protégée par ton code de récupération. Ce système n'a pas été audité par un expert indépendant."],
+  ["Qui voit quoi", "Une publication publique est visible par les autres membres. Les photos publiées peuvent être accessibles à toute personne qui en a le lien. Les responsables de l'application peuvent accéder aux données non chiffrées pour l'entretien et la modération."],
+  ["Prestataires", "Supabase (comptes, base de données, fichiers) et GitHub Pages (site). Les données peuvent être traitées hors du Togo. Nous ne vendons pas tes données."],
+  ["Sur ton appareil", "Tes préférences, ta session, ta clé de discussion et les publications déjà vues sont gardées dans le navigateur."],
+  ["Conservation", "Tant que ton compte existe. Après sa suppression, certains fichiers ou sauvegardes techniques peuvent subsister ; écris-nous pour demander leur effacement."],
+  ["Tes droits", "Selon la loi togolaise n° 2019-014 sur les données personnelles, tu peux demander l'accès, la correction ou la suppression de tes données, ou t'opposer à leur traitement. Écris-nous. Tu peux aussi saisir l'IPDCP, l'autorité togolaise de protection des données."]
+]);
+
+const rulesPage = () => legalPage("Règles de la communauté", [
+  ["Respect", "Pas d'insultes, de harcèlement, de menaces ni de discours de haine."],
+  ["Protection des mineurs", "Tout contenu sexuel impliquant un mineur et toute tentative de manipulation d'un mineur sont strictement interdits."],
+  ["Contenus interdits", "Pas de nudité, de violence choquante, d'incitation à se faire du mal, de drogues, d'armes à vendre ni d'activité illégale."],
+  ["Honnêteté", "Pas d'arnaques, de faux comptes, de spam ni de fausses informations nuisibles."],
+  ["Vie privée", "Ne publie pas les photos ou informations privées d'une personne sans son accord."],
+  ["Agir", "Bloque la personne et signale le contenu ou le problème. En cas de danger immédiat, contacte la police."]
+]);
+
+const categoriesBeforeLegal = categories;
+categories = () => [...categoriesBeforeLegal().map(([title, items]) =>
+  [title, items.map(item => item[1] === "Règles de la communauté" ? [item[0], item[1], rulesPage] : item)]),
+  ["À propos", [["❓", "À propos de DreamLife", aboutPage]]]];
