@@ -1997,6 +1997,7 @@ googleLoginBtn?.addEventListener("click", async () => {
 
 showSignupBtn?.addEventListener("click", () => {
   signupMode = !signupMode;
+  document.getElementById("consentBox").hidden = !signupMode;
 
   if (signupMode) {
     emailLoginBtn.textContent = "Créer mon compte";
@@ -2017,6 +2018,11 @@ emailLoginForm?.addEventListener("submit", async event => {
 
   if (!email || !password) {
     showAuthMessage("Remplis tous les champs.");
+    return;
+  }
+
+  if (signupMode && !document.getElementById("consentCheck").checked) {
+    showAuthMessage("Coche la case pour accepter les conditions.");
     return;
   }
 
@@ -3745,18 +3751,18 @@ function aboutPage() {
 }
 
 termsPage = () => legalPage("Conditions d'utilisation", [
-  ["1. Acceptation", "En utilisant DreamLife, projet de YOUNG SMART WORLD (YSW) au Togo, tu acceptes ces conditions et les Règles de la communauté."],
-  ["2. Âge", "Il faut avoir au moins 13 ans. Avant 18 ans, l'accord d'un parent ou tuteur est nécessaire."],
-  ["3. Ton compte", "Donne des informations exactes, protège ton mot de passe et n'usurpe pas l'identité d'autrui. Tu es responsable de l'activité de ton compte."],
-  ["4. Tes contenus", "Tes contenus restent les tiens. Tu nous autorises seulement à les héberger et à les afficher dans DreamLife selon tes réglages. Publie uniquement ce que tu as le droit de partager."],
-  ["5. Modération", "Un contenu ou un compte qui enfreint ces règles ou la loi peut être retiré ou suspendu. Tu peux contester par e-mail."],
-  ["6. Certification", "Le badge est gratuit, n'est pas garanti et peut être retiré."],
-  ["7. Disponibilité", "DreamLife est un projet en développement : des pannes, erreurs ou pertes de données sont possibles. Cela ne limite pas les droits que la loi te garantit."],
-  ["8. Fin du compte", "Tu peux supprimer ton compte dans Paramètres, rubrique Sécurité."],
+  ["Acceptation", "En utilisant DreamLife, projet de YOUNG SMART WORLD (YSW) au Togo, tu acceptes ces conditions et les Règles de la communauté."],
+  ["Âge", "Il faut avoir au moins 13 ans. Avant 18 ans, l'accord d'un parent ou tuteur est nécessaire."],
+  ["Ton compte", "Donne des informations exactes, protège ton mot de passe et n'usurpe pas l'identité d'autrui. Tu es responsable de l'activité de ton compte."],
+  ["Tes contenus", "Tes contenus restent les tiens. Tu nous autorises seulement à les héberger et à les afficher dans DreamLife selon tes réglages. Publie uniquement ce que tu as le droit de partager."],
+  ["Modération", "Un contenu ou un compte qui enfreint ces règles ou la loi peut être retiré ou suspendu. Tu peux contester par e-mail."],
+  ["Certification", "Le badge est gratuit, n'est pas garanti et peut être retiré."],
+  ["Disponibilité", "DreamLife est un projet en développement : des pannes, erreurs ou pertes de données sont possibles. Cela ne limite pas les droits que la loi te garantit."],
+  ["Fin du compte", "Tu peux supprimer ton compte dans Paramètres, rubrique Sécurité."],
   ["Ce qui est interdit", "Il est interdit de pirater ou surcharger l'application, de créer des comptes automatiques, de collecter les données des membres, de diffuser des virus ou de contourner un blocage ou une suspension."],
   ["Tes échanges avec les autres", "Chaque membre est responsable de ce qu'il publie et envoie. Reste prudent : ne partage jamais ton mot de passe, ton code de récupération ou de l'argent avec un inconnu."],
   ["Respect des créations", "Ne publie pas les photos, textes ou œuvres d'autrui sans autorisation. Si quelqu'un utilise ton contenu, écris-nous avec les détails."],
-  ["9. Changements et droit applicable", "Les changements importants seront annoncés dans l'application. Le droit togolais s'applique."]
+  ["Changements et droit applicable", "Les changements importants seront annoncés dans l'application. Le droit togolais s'applique."]
 ]);
 
 privacyPage = () => legalPage("Politique de confidentialité", [
@@ -3790,3 +3796,12 @@ const categoriesBeforeLegal = categories;
 categories = () => [...categoriesBeforeLegal().map(([title, items]) =>
   [title, items.map(item => item[1] === "Règles de la communauté" ? [item[0], item[1], rulesPage] : item)]),
   ["À propos", [["❓", "À propos de DreamLife", aboutPage]]]];
+
+document.getElementById("consentBox")?.addEventListener("click", event => {
+  const link = event.target.closest("[data-legal]");
+  if (!link) return;
+  event.preventDefault();
+  (link.dataset.legal === "terms" ? termsPage : privacyPage)();
+  panel.style.zIndex = "100000";
+});
+panel.querySelector("#panelClose").addEventListener("click", () => { panel.style.zIndex = ""; });

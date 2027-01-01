@@ -87,6 +87,11 @@
               required
             >
 
+            <div id="consentBox" hidden style="margin:10px 0;font-size:13px;text-align:left">
+              <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="consentCheck" style="width:18px;height:18px;flex:none;margin:0"><span>J’ai 13 ans ou plus, l’accord d’un parent si j’ai moins de 18 ans, et j’accepte les conditions.</span></label>
+              <p style="margin:6px 0 0"><a href="#" data-legal="terms">Conditions d’utilisation</a> · <a href="#" data-legal="privacy">Confidentialité</a></p>
+            </div>
+
             <button type="submit" id="emailLoginBtn">
               Se connecter
             </button>
@@ -406,7 +411,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Application DreamLife -->
-  <script src="dreamlife-v14.js?v=15"></script>
+  <script src="dreamlife-v14.js?v=16"></script>
 
 </body>
 </html>
