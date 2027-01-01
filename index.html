@@ -1,412 +1,79 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#080b19">
-
-  <title>DreamLife - Partager, découvrir, s'inspirer</title>
-
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TexteMeGee</title>
 <style>
-.auth-logout-btn{display:none!important}
-.verified-badge[hidden],.profile-settings-modal[hidden],.verification-modal[hidden]{display:none!important}
-.profile-settings-modal,.verification-modal{position:fixed;inset:0;z-index:800;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.75)}
-.profile-settings-box,.verification-box{width:100%;max-width:600px;max-height:88vh;overflow-y:auto;box-sizing:border-box;padding:18px;border-radius:22px 22px 0 0;background:#14141c;color:#fff}
-.profile-settings-header,.verification-header{display:flex;justify-content:space-between;align-items:flex-start}
-.profile-settings-header button,.verification-header button{background:none;border:0;color:#fff;font-size:22px}
-.settings-group{margin-top:14px;padding:12px 14px;border-radius:16px;background:#1d1d28}
-.settings-group h4{margin:0 0 6px}
-.settings-action-btn,.settings-toggle-row{display:flex;width:100%;justify-content:space-between;align-items:center;padding:12px 0;background:none;border:0;color:#fff;font-size:15px}
-.settings-toggle-row small{display:block;color:#a5a5b0}
-.settings-toggle-row input{width:22px;height:22px}
-.settings-select{padding:8px;border-radius:10px}
-.settings-save-btn,.settings-logout,.verification-submit-btn{width:100%;margin-top:10px;padding:13px;border:0;border-radius:14px;background:#8055ff;color:#fff;font-size:15px}
-.settings-logout{background:#3a1c26;color:#ff7b93}
-#verificationForm input,#verificationForm textarea{width:100%;box-sizing:border-box;margin:6px 0 12px;padding:11px;border-radius:12px;border:0}
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.4 system-ui,sans-serif;max-width:600px;margin:auto;padding:12px}
+h1{color:#1565d8;margin:4px 0}
+input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #888}
+button{background:#1565d8;color:#fff;border:0}
+#login input,#login button{display:block;width:100%;margin:8px 0}
+#liste{height:65vh;height:65dvh;overflow-y:auto;margin:8px 0}
+.m{border:1px solid #8886;border-radius:12px;padding:8px 12px;margin:6px 0;overflow-wrap:anywhere}
+.m.moi{background:#1565d833}
+.m b{display:block;font-size:.8em}
+#envoi{display:flex;gap:6px}
+#texte{flex:1;min-width:0}
+[hidden]{display:none!important}
 </style>
 </head>
-
 <body>
-
-  <div id="app">
-
-    <!-- ================================= -->
-    <!-- CONNEXION DREAMLIFE -->
-    <!-- ================================= -->
-
-    <section id="authSection" class="auth-section" hidden>
-
-      <div class="auth-container">
-
-        <div class="auth-brand">
-          <span class="brand-icon">▷</span>
-          <h1>DreamLife</h1>
-          <p>Partager, découvrir, s'inspirer.</p>
-        </div>
-
-        <div class="auth-card">
-
-          <h2>Bienvenue sur DreamLife</h2>
-          <p class="auth-description">
-            Connecte-toi pour retrouver ton univers.
-          </p>
-
-          <button type="button" id="googleLoginBtn" class="google-login-btn">
-            <svg viewBox="0 0 48 48" width="21" height="21">
-              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.72 7.18l7.27 5.64c4.25-3.93 6.69-9.72 6.69-17.29z"/>
-              <path fill="#FBBC05" d="M10.54 28.59a14.4 14.4 0 0 1 0-9.18l-7.98-6.19a24 24 0 0 0 0 21.56l7.98-6.19z"/>
-              <path fill="#34A853" d="M24 48c6.47 0 11.9-2.13 15.86-5.8l-7.27-5.64c-2.02 1.36-4.6 2.16-8.59 2.16-6.26 0-11.57-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-            </svg>
-            Continuer avec Google
-          </button>
-
-          <div class="auth-divider">
-            <span>ou avec ton adresse e-mail</span>
-          </div>
-
-          <form id="emailLoginForm">
-
-            <label for="authEmail">Adresse e-mail</label>
-            <input
-              type="email"
-              id="authEmail"
-              placeholder="exemple@email.com"
-              autocomplete="email"
-              required
-            >
-
-            <label for="authPassword">Mot de passe</label>
-            <input
-              type="password"
-              id="authPassword"
-              placeholder="Ton mot de passe"
-              autocomplete="current-password"
-              required
-            >
-
-            <button type="submit" id="emailLoginBtn">
-              Se connecter
-            </button>
-
-          </form>
-
-          <button type="button" id="showSignupBtn" class="auth-switch-btn">
-            Créer un compte DreamLife
-          </button>
-
-          <p id="authMessage" class="auth-message" aria-live="polite"></p>
-
-        </div>
-
-        <p class="auth-footer">
-          En rejoignant DreamLife, tu entres dans un univers de partage.
-        </p>
-
-      </div>
-
-    </section>
-
-    <!-- ================================= -->
-    <!-- APPLICATION DREAMLIFE -->
-    <!-- ================================= -->
-
-    <header class="topbar">
-      <div class="brand">
-        <span>DreamLife</span>
-      </div>
-
-      <div class="top-actions">
-        <button id="searchBtn" aria-label="Rechercher">⌕</button>
-        <button id="notificationBtn" aria-label="Notifications">♧</button>
-      </div>
-    </header>
-
-    <main id="mainContent">
-
-      <!-- STORIES -->
-      <section id="storiesSection" class="stories-section">
-        <h2>Stories</h2>
-        <div id="storiesList"></div>
-      </section>
-
-      <!-- CRÉATION DE PUBLICATION -->
-      <section class="composer">
-        <div class="composer-avatar">JD</div>
-
-        <input
-          id="postInput"
-          type="text"
-          placeholder="Qu'est-ce que vous avez en tête ?"
-        >
-
-        <label for="photoInput" class="photo-upload-btn" title="Ajouter une photo">
-          <svg viewBox="0 0 24 24" width="23" height="23"
-               fill="none" stroke="currentColor"
-               stroke-width="1.8" stroke-linecap="round"
-               stroke-linejoin="round">
-            <rect x="3" y="4" width="18" height="16" rx="3"/>
-            <circle cx="8.5" cy="9" r="1.5"/>
-            <path d="m21 15-5-5L5 20"/>
-          </svg>
-        </label>
-
-        <input type="file" id="photoInput" accept="image/*" hidden>
-
-        <button id="createPostBtn">＋</button>
-      </section>
-
-      <div id="photoPreview"></div>
-
-      <!-- FIL D'ACTUALITÉ -->
-      <section id="feedSection">
-        <div class="section-heading">
-          <h2>Fil d'actualité</h2>
-          <span>Pour toi</span>
-        </div>
-
-        <div id="postsList"></div>
-      </section>
-
-      <!-- PAGE PROFIL -->
-      <section id="profileSection" hidden>
-
-        <div class="profile-header">
-
-          <div class="profile-photo-container">
-            <div class="profile-avatar" id="profileAvatar">
-              <span id="profileInitials">JD</span>
-              <img id="profilePhoto" alt="Photo de profil" hidden>
-            </div>
-          </div>
-
-          <div class="profile-name-line">
-            <h2 id="profileName">Joël</h2>
-
-            <span id="profileVerifiedBadge"
-              class="verified-badge"
-              title="Compte certifié DreamLife"
-              aria-label="Compte certifié"
-              hidden>
-              <svg viewBox="0 0 24 24" width="19" height="19">
-                <circle cx="12" cy="12" r="10" fill="#1d9bf0"/>
-                <path d="m7.5 12.3 3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </span>
-          </div>
-
-          <p id="profileUsername">@joel</p>
-          <p id="profileBio">Bienvenue sur mon profil DreamLife ✨</p>
-
-          <div class="profile-follow-stats">
-            <div class="profile-stat">
-              <strong id="profilePostsCount">0</strong>
-              <span>Publications</span>
-            </div>
-            <div class="profile-stat">
-              <strong id="profileFollowersCount">0</strong>
-              <span>Abonnés</span>
-            </div>
-            <div class="profile-stat">
-              <strong id="profileFollowingCount">0</strong>
-              <span>Abonnements</span>
-            </div>
-          </div>
-
-          <div class="profile-actions">
-
-            <button id="editProfileBtn" class="edit-profile-btn">
-              Modifier le profil
-            </button>
-
-            <details class="profile-more-menu">
-              <summary class="profile-more-trigger"
-                aria-label="Plus d'options du profil"
-                title="Plus d'options">⋮</summary>
-
-              <div class="profile-more-dropdown">
-
-                <button type="button" id="requestVerificationBtn" class="profile-menu-option">
-                  <span>✓</span>
-                  Demander la certification
-                </button>
-
-                <button type="button" id="shareProfileBtn" class="profile-menu-option">
-                  <span>↗</span>
-                  Partager le profil
-                </button>
-
-                <button type="button" id="copyProfileLinkBtn" class="profile-menu-option">
-                  <span>▢</span>
-                  Copier le lien du profil
-                </button>
-
-                <button type="button" id="profileSettingsBtn" class="profile-menu-option">
-                  <span>⚙</span>
-                  Paramètres du profil
-                </button>
-
-              </div>
-            </details>
-
-          </div>
-
-          <p class="verification-free-text">
-            Certification officielle et entièrement gratuite.
-          </p>
-
-        </div>
-
-        <div class="profile-publications">
-          <div class="section-heading">
-            <h2>Mes publications</h2>
-          </div>
-          <div id="profilePostsList"></div>
-        </div>
-
-      </section>
-
-      <!-- DEMANDE DE CERTIFICATION -->
-      <div id="verificationModal" class="verification-modal" hidden>
-
-        <div class="verification-box">
-
-          <div class="verification-header">
-            <div>
-              <h3>Certification DreamLife</h3>
-              <p>Demande officielle de badge bleu</p>
-            </div>
-            <button id="closeVerificationBtn" type="button" aria-label="Fermer">✕</button>
-          </div>
-
-          <div class="verification-intro">
-            <div class="verification-icon">
-              <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor">
-                <path d="M12 2.5l2.5 1.7 3-.1 1.2 2.7 2.6 1.5-.5 3 1 2.8-2.1 2.2-.7 2.9-2.9.6-2.1 2.1-2.8-1-2.8 1-2.1-2.1-2.9-.6-.7-2.9-2.1-2.2 1-2.8-.5-3 2.6-1.5 1.2-2.7 3 .1z"/>
-                <path d="m8 12.2 2.5 2.5 5.5-5.5" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </div>
-            <p>Fais vérifier ton identité pour obtenir le badge bleu officiel DreamLife.</p>
-            <strong>La certification est gratuite.</strong>
-          </div>
-
-          <form id="verificationForm">
-            <label for="verificationFullName">Nom complet</label>
-            <input id="verificationFullName" name="fullName" type="text" placeholder="Ton nom complet" required>
-
-            <label for="verificationUsername">Nom d'utilisateur DreamLife</label>
-            <input id="verificationUsername" name="username" type="text" placeholder="@tonnom" required>
-
-            <label for="verificationReason">Pourquoi souhaites-tu être certifié ?</label>
-            <textarea id="verificationReason" name="reason" rows="4" placeholder="Présente-toi et explique pourquoi ton compte doit être certifié..." required></textarea>
-
-            <div class="verification-notice">
-              <strong>Protection de tes documents</strong>
-              <p>Les documents d'identité seront demandés uniquement lorsque le système sécurisé de vérification sera prêt. Ne transmets aucune pièce d'identité dans cette version.</p>
-            </div>
-
-            <button type="submit" class="verification-submit-btn">Envoyer ma demande</button>
-          </form>
-
-        </div>
-      </div>
-
-      <!-- PARAMÈTRES DU PROFIL -->
-      <div id="profileSettingsModal" class="profile-settings-modal" hidden>
-
-        <div class="profile-settings-box">
-
-          <div class="profile-settings-header">
-            <div>
-              <h3>Paramètres du profil</h3>
-              <p>Personnalise ton expérience DreamLife</p>
-            </div>
-            <button id="closeProfileSettingsBtn" type="button" aria-label="Fermer les paramètres">✕</button>
-          </div>
-
-          <div class="settings-group">
-            <h4>👤 Compte</h4>
-            <button type="button" id="settingsEditProfileBtn" class="settings-action-btn">Nom, pseudo et bio<span>›</span></button>
-            <button type="button" id="settingsPhotoBtn" class="settings-action-btn">Photo de profil<span>›</span></button>
-          </div>
-
-          <div class="settings-group">
-            <h4>⚙️ Préférences</h4>
-            <label class="settings-toggle-row"><span>Notifications</span><input type="checkbox" id="profileNotificationsToggle" checked></label>
-            <label class="settings-toggle-row"><span>Visibilité<small>Le mode privé n’est pas encore appliqué</small></span>
-              <select id="profileVisibility" class="settings-select"><option value="public">Public</option><option value="private">Privé</option></select></label>
-            <label class="settings-toggle-row"><span>Commentaires<small>Sur tes prochaines publications</small></span><input type="checkbox" id="defaultComments" checked></label>
-            <label class="settings-toggle-row"><span>Taille du texte</span>
-              <select id="textSize" class="settings-select"><option value="petit">Petit</option><option value="moyen">Moyen</option><option value="grand">Grand</option></select></label>
-            <button type="button" id="saveProfileSettingsBtn" class="settings-save-btn">Enregistrer les préférences</button>
-          </div>
-
-          <div class="settings-group">
-            <h4>✅ Certification</h4>
-            <button type="button" id="settingsVerifyBtn" class="settings-action-btn">Statut et demande<span>›</span></button>
-          </div>
-
-          <button type="button" id="settingsLogoutBtn" class="settings-logout">Se déconnecter</button>
-        </div>
-      </div>
-
-      <!-- COMMENTAIRES -->
-      <div id="commentsModal" class="comments-modal">
-        <div class="comments-box">
-
-          <div class="comments-header">
-            <h3>Commentaires</h3>
-            <button id="closeCommentsBtn">✕</button>
-          </div>
-
-          <div id="commentsList" class="comments-list"></div>
-
-          <div class="comment-input-area">
-            <input type="text" id="commentInput" placeholder="Écrire un commentaire...">
-            <button id="sendCommentBtn">➤</button>
-          </div>
-
-        </div>
-      </div>
-
-    </main>
-
-    <!-- NAVIGATION -->
-    <nav class="bottom-nav">
-
-      <button class="nav-item active" data-page="home">
-        <span>⌂</span>
-        Accueil
-      </button>
-
-      <button class="nav-item" data-page="friends">
-        <span>♙</span>
-        Amis
-      </button>
-
-      <button class="nav-create" id="createBtn">＋</button>
-
-      <button class="nav-item" data-page="notifications">
-        <span>♧</span>
-        Alertes
-      </button>
-
-      <button class="nav-item" data-page="profile">
-        <span>◉</span>
-        Profil
-      </button>
-
-    </nav>
-
-  </div>
-
-  <!-- Bibliothèque officielle Supabase -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-  <!-- Application DreamLife -->
-  <script src="dreamlife-v14.js?v=8"></script>
-
+<h1>TexteMeGee</h1>
+<p id="info" aria-live="polite"></p>
+<div id="login">
+<input id="nom" placeholder="Votre nom (pour l’inscription)" maxlength="40">
+<input id="email" type="email" placeholder="Adresse e-mail">
+<input id="mdp" type="password" placeholder="Mot de passe (6 caractères min.)">
+<button id="entrer">Se connecter</button>
+<button id="creer">Créer un compte</button>
+</div>
+<div id="chat" hidden>
+<button id="sortir">Se déconnecter</button>
+<div id="liste"></div>
+<form id="envoi"><input id="texte" placeholder="Message" maxlength="1000" autocomplete="off"><button>Envoyer</button></form>
+</div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,updateProfile,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,addDoc,query,orderBy,limit,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app=initializeApp({
+apiKey:"AIzaSyBds84XW-DLGUBV2XjMed3O3IYwfQffzfY",
+authDomain:"textemegee.firebaseapp.com",
+projectId:"textemegee",
+storageBucket:"textemegee.firebasestorage.app",
+messagingSenderId:"1021025183362",
+appId:"1:1021025183362:web:2fd8c915c68233ebff769b"});
+const auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
+const info=t=>$('info').textContent=t;
+let stop;
+$('entrer').onclick=async()=>{try{info('');await signInWithEmailAndPassword(auth,$('email').value.trim(),$('mdp').value)}catch(e){info('Connexion impossible : vérifiez l’e-mail et le mot de passe.')}};
+$('creer').onclick=async()=>{
+const nom=$('nom').value.trim();if(!nom)return info('Écrivez votre nom.');
+try{const {user}=await createUserWithEmailAndPassword(auth,$('email').value.trim(),$('mdp').value);
+await updateProfile(user,{displayName:nom});await sendEmailVerification(user);await signOut(auth);
+info('Compte créé. Ouvrez le lien reçu par e-mail (voir aussi les spams), puis connectez-vous.')}
+catch(e){info('Erreur : '+e.code)}};
+$('sortir').onclick=()=>signOut(auth);
+onAuthStateChanged(auth,u=>{
+if(stop)stop();stop=null;$('liste').innerHTML='';
+const ok=u&&u.emailVerified;
+$('login').hidden=!!ok;$('chat').hidden=!ok;
+if(!ok)return;
+info('');
+stop=onSnapshot(query(collection(db,'messages'),orderBy('date','desc'),limit(100)),s=>{
+$('liste').innerHTML='';
+s.docs.reverse().forEach(d=>{const m=d.data(),div=document.createElement('div'),b=document.createElement('b'),p=document.createElement('span');
+div.className='m'+(m.uid===u.uid?' moi':'');b.textContent=m.nom;p.textContent=m.texte;div.append(b,p);$('liste').append(div)});
+$('liste').scrollTop=$('liste').scrollHeight},
+()=>info('Accès refusé : votre e-mail n’est pas dans la liste des invités.'))});
+$('envoi').onsubmit=async e=>{e.preventDefault();
+const t=$('texte').value.trim(),u=auth.currentUser;if(!t)return;$('texte').value='';
+try{await addDoc(collection(db,'messages'),{uid:u.uid,nom:(u.displayName||'Anonyme').slice(0,40),texte:t,date:serverTimestamp()})}
+catch(err){info('Message non envoyé.');$('texte').value=t}};
+</script>
 </body>
 </html>

@@ -128,7 +128,6 @@ function toPost(row, authors, userId) {
     initials: getInitials(name),
     avatar: author?.avatar_url || "",
     time: formatTime(row.created_at),
-    createdAt: row.created_at,
     text: row.content || "",
     image: row.image_url,
     likes: row.post_likes.length,
@@ -136,31 +135,6 @@ function toPost(row, authors, userId) {
     comments: row.comments.length,
     isOwn: row.user_id === userId
   };
-}
-
-// « Pour toi » : intérêts (auteurs et mots aimés), popularité, fraîcheur, déjà vu
-const feedScores = new Map();
-function scorePosts(list) {
-  let seen = {};
-  try { seen = JSON.parse(localStorage.getItem("dl_seen")) || {}; } catch (e) {}
-  const words = post => new Set(post.text.toLowerCase().match(/#?\p{L}{4,}/gu) || []);
-  const authors = {}, topics = {};
-  list.filter(p => p.liked && !p.isOwn).forEach(p => {
-    authors[p.authorId] = (authors[p.authorId] || 0) + 1;
-    words(p).forEach(w => { topics[w] = (topics[w] || 0) + 1; });
-  });
-  const added = list.filter(p => !feedScores.has(p.id));
-  added.forEach(p => {
-    const hours = Math.max(0, (Date.now() - new Date(p.createdAt)) / 36e5);
-    const interest = Math.min(authors[p.authorId] || 0, 5)
-      + Math.min([...words(p)].reduce((n, w) => n + (topics[w] || 0), 0), 5);
-    const popularity = Math.log2(1 + p.likes + 2 * p.comments);
-    feedScores.set(p.id, (1 + interest + popularity) / Math.pow(2 + hours / 12, 0.8)
-      / (1 + 0.3 * (seen[p.id] || 0)) * (0.85 + 0.3 * Math.random()));
-  });
-  [...added].sort((a, b) => feedScores.get(b.id) - feedScores.get(a.id)).slice(0, 5)
-    .forEach(p => { seen[p.id] = (seen[p.id] || 0) + 1; });
-  try { localStorage.setItem("dl_seen", JSON.stringify(seen)); } catch (e) {}
 }
 
 async function loadPosts() {
@@ -180,7 +154,6 @@ async function loadPosts() {
     if (currentUser?.id !== userId) return;
 
     posts = data.map(row => toPost(row, authors, userId));
-    scorePosts(posts);
     feedMessage = "Aucune publication pour le moment. Sois le premier à publier !";
   } catch (error) {
     console.error(error);
@@ -293,8 +266,7 @@ const hiddenIds = () => currentUser ? read("dl_hidden_" + currentUser.id, []) : 
 function renderPosts() {
   if (postsList) {
     const hidden = hiddenIds();
-    const visible = posts.filter(post => !hidden.includes(post.id))
-      .sort((a, b) => (feedScores.get(b.id) ?? Infinity) - (feedScores.get(a.id) ?? Infinity));
+    const visible = posts.filter(post => !hidden.includes(post.id));
     postsList.innerHTML = visible.length
       ? visible.map(createPostHTML).join("")
       : `<p style="text-align:center;color:#a5a5b0;padding:25px;">${feedMessage}</p>`;
@@ -554,6 +526,7 @@ audienceBar.innerHTML = `
     ${Object.entries(AUDIENCES).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}
   </select></label>
   <label><input type="checkbox" id="postComments" checked> Commentaires</label>`;
+document.querySelector(".composer")?.after(audienceBar);
 const audienceSelect = audienceBar.querySelector("#postAudience");
 const commentsToggle = audienceBar.querySelector("#postComments");
 
@@ -580,7 +553,7 @@ async function createPost() {
       user_id: currentUser.id,
       content: text,
       visibility: audienceSelect.value,
-      allow_comments: read("dl_comments", true),
+      allow_comments: commentsToggle.checked,
       image_url: uploaded?.url || null
     });
 
@@ -905,7 +878,6 @@ saveSettingsBtn?.addEventListener("click", async () => {
   closeSettings();
   await loadBadge();
   alert("Tes paramètres ont été enregistrés !");
-  backToSettings();
 });
 
 document.getElementById("settingsPhotoBtn")?.addEventListener("click", () => {
@@ -1233,7 +1205,6 @@ const panelBody = panel.querySelector("#panelBody");
 
 function openPanel(title, html) {
   panelReload = null;
-  panel.classList.remove("tk");
   delete panel.querySelector("#panelTitle").dataset.profile;
   memberId = null;
   panel.scrollTop = 0;
@@ -2262,10 +2233,7 @@ document.head.appendChild(extraStyle);
 function applyDisplayPrefs() {
   document.documentElement.classList.toggle("light", read("dl_light", false));
   document.documentElement.classList.toggle("saver", read("dl_saver", false));
-  const size = read("dl_size", read("dl_big", false) ? "grand" : "moyen");
-  document.body.style.zoom = { petit: "0.9", grand: "1.15" }[size] || "";
-  document.getElementById("textSize").value = size;
-  document.getElementById("defaultComments").checked = read("dl_comments", true);
+  document.body.style.zoom = read("dl_big", false) ? "1.15" : "";
   menuItems.forEach(([button, label]) => {
     button.lastChild.textContent = typeof label === "function" ? label() : label;
   });
@@ -2292,14 +2260,6 @@ function toggle(key) {
   store(key, !read(key, false));
   applyDisplayPrefs();
 }
-
-document.getElementById("textSize")?.addEventListener("change", event => {
-  store("dl_size", event.target.value);
-  applyDisplayPrefs();
-});
-document.getElementById("defaultComments")?.addEventListener("change", event => {
-  store("dl_comments", event.target.checked);
-});
 
 const textPage = (title, lines) => openPanel(title,
   lines.map(line => `<p style="margin:12px 0;line-height:1.5">${line}</p>`).join(""));
@@ -2396,7 +2356,7 @@ async function downloadData() {
 }
 
 addMenu("🌓", () => read("dl_light", false) ? "Mode nuit" : "Mode clair", () => toggle("dl_light"));
-addMenu("🔠", "Taille du texte", openTextSize);
+addMenu("🔠", () => read("dl_big", false) ? "Texte normal" : "Texte plus grand", () => toggle("dl_big"));
 addMenu("📶", () => read("dl_saver", false) ? "Désactiver l'économie de données" : "Économie de données", () => toggle("dl_saver"));
 addMenu("★", "Publications enregistrées", openSaved);
 addMenu("📊", "Mes statistiques", openStats);
@@ -2616,7 +2576,7 @@ createTrigger.textContent = "Qu'est-ce que vous avez en tête ?";
 feedSection?.prepend(createTrigger);
 
 createWindow.firstElementChild.append(
-  ...[composer, photoPreview].filter(Boolean)
+  ...[composer, photoPreview, audienceBar].filter(Boolean)
 );
 
 function openCreate() {
@@ -2726,47 +2686,32 @@ async function openChats() {
 
 let chatShown = "";
 
-const chatUrls = new Map();
 async function loadChat(other) {
   const log = panelBody.querySelector(`#chatLog[data-with="${other}"]`);
   if (!log || panel.hidden) return;
 
   const pair = [currentUser.id, other];
   const { data, error } = await supabaseClient.from("messages")
-    .select("*").in("user_id", pair).in("recipient_id", pair)
-    .order("created_at", { ascending: false }).limit(100);
+    .select("id, user_id, content, created_at")
+    .in("user_id", pair).in("recipient_id", pair)
+    .order("created_at", { ascending: false })
+    .limit(100);
   if (error) {
-    log.innerHTML = note("Chargement impossible : " + escapeHTML(error.message));
+    log.innerHTML = note("Chargement impossible : " + error.message);
     return;
   }
 
-  const signature = other + data.map(r => `${r.id}${r.pinned ? "p" : ""}${r.is_read ? "r" : ""}`).join();
+  const signature = other + data.map(row => row.id).join();
   if (signature === chatShown && log.childElementCount) return;
   chatShown = signature;
 
-  const missing = data.map(r => r.image_path).filter(p => p && !chatUrls.has(p));
-  if (missing.length) {
-    const { data: links } = await supabaseClient.storage.from("chat").createSignedUrls(missing, 86400);
-    links?.forEach(l => l.signedUrl && chatUrls.set(l.path, l.signedUrl));
-  }
-
-  const known = new Set([...log.querySelectorAll("[data-message]")].map(n => n.dataset.message));
   log.innerHTML = data.length ? [...data].reverse().map(row => {
     const own = row.user_id === currentUser.id;
-    const url = chatUrls.get(row.image_path);
-    const body = url
-      ? `<img src="${escapeHTML(url)}" alt="Photo" class="post-image" style="max-height:260px;width:100%;margin:0">`
-      : escapeHTML(row.content);
-    return `<div class="bubble-row${own ? " own" : ""}${known.size && !known.has(String(row.id)) ? " new" : ""}">
-      <div class="bubble" data-message="${row.id}" data-pinned="${row.pinned ? 1 : ""}">${body}
-      <small>${row.pinned ? "📌 " : ""}${formatTime(row.created_at)}${own ? (row.is_read ? " <b>✓✓</b>" : " ✓") : ""}</small></div></div>`;
+    return `
+      <div style="display:flex;justify-content:${own ? "flex-end" : "flex-start"};margin:6px 0">
+        <div ${own ? `data-message="${row.id}"` : ""} style="max-width:78%;padding:9px 13px;border-radius:18px;white-space:pre-wrap;overflow-wrap:anywhere;background:${own ? "#8055ff" : "#2a2a36"};color:#fff">${escapeHTML(row.content)}<div style="font-size:10px;opacity:.7;text-align:right">${formatTime(row.created_at)}</div></div>
+      </div>`;
   }).join("") : note("Dis bonjour 👋");
-
-  const pinned = data.find(r => r.pinned);
-  const banner = panelBody.querySelector("#chatPinned");
-  banner.hidden = !pinned;
-  banner.textContent = pinned ? "📌 " + pinned.content : "";
-  banner.onclick = () => log.querySelector(`[data-message="${pinned.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   log.scrollTop = log.scrollHeight;
 
   await supabaseClient.from("messages").update({ is_read: true })
@@ -2777,53 +2722,34 @@ async function loadChat(other) {
 async function openChat(other) {
   const people = await fetchProfiles([other]);
   const person = people.get(other);
-  const round = "border:0;background:none;font-size:22px;padding:6px";
 
   openPanel(person?.full_name || person?.username || "Discussion", `
-    <div id="chatPinned" hidden></div>
-    <div id="chatLog" data-with="${other}" style="height:calc(100vh - 240px);overflow-y:auto"></div>
-    <div id="chatActions" hidden></div>
-    <div id="emojiBar" hidden>${"😀 😂 🥰 😍 😎 😭 😅 🙏 👍 👏 🔥 ❤️ 🎉 😡 🤔 😴".split(" ").map(e => `<button type="button">${e}</button>`).join("")}</div>
-    <div style="display:flex;gap:4px;align-items:center;margin-top:8px">
-      <button type="button" id="emojiBtn" aria-label="Emojis" style="${round}">😊</button>
-      <input id="chatInput" maxlength="1000" placeholder="Message" style="flex:1;min-width:0;padding:12px;border-radius:22px;border:1px solid #555">
-      <label aria-label="Envoyer une photo" style="${round}">📷<input type="file" id="chatPhoto" accept="image/*" hidden></label>
-      <button id="chatSend" aria-label="Envoyer" style="${actionStyle}">➤</button>
+    <div id="chatLog" data-with="${other}" style="height:calc(100vh - 190px);overflow-y:auto"></div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <input id="chatInput" maxlength="1000" placeholder="Écrire un message..." style="flex:1;min-width:0;padding:12px;border-radius:22px;border:1px solid #555">
+      <button id="chatSend" style="${actionStyle}">Envoyer</button>
     </div>`);
   chatShown = "";
 
   const input = panelBody.querySelector("#chatInput");
   const send = panelBody.querySelector("#chatSend");
-  const emojis = panelBody.querySelector("#emojiBar");
-  const deliver = async extra => {
-    const { error } = await supabaseClient.from("messages")
-      .insert({ user_id: currentUser.id, recipient_id: other, ...extra });
-    if (error) alert("Envoi impossible. Vous devez être abonnés l'un à l'autre. (" + error.message + ")");
-    else await loadChat(other);
-    return !error;
-  };
   const submit = async () => {
     const content = input.value.trim();
     if (!content || send.disabled) return;
     send.disabled = true;
-    if (await deliver({ content })) input.value = "";
+    const { error } = await supabaseClient.from("messages")
+      .insert({ user_id: currentUser.id, recipient_id: other, content });
     send.disabled = false;
+    if (error) {
+      alert("Envoi impossible. Vous devez être abonnés l'un à l'autre. (" + error.message + ")");
+      return;
+    }
+    input.value = "";
+    await loadChat(other);
   };
   send.addEventListener("click", submit);
-  input.addEventListener("keydown", event => { if (event.key === "Enter") submit(); });
-  panelBody.querySelector("#emojiBtn").addEventListener("click", () => { emojis.hidden = !emojis.hidden; });
-  emojis.addEventListener("click", event => {
-    if (event.target.tagName === "BUTTON") input.value += event.target.textContent;
-  });
-  panelBody.querySelector("#chatPhoto").addEventListener("change", async event => {
-    const file = event.target.files[0];
-    event.target.value = "";
-    if (!file || !file.type.startsWith("image/")) return;
-    const image = await compressImage(file);
-    const path = `${currentUser.id}/${other}/${Date.now()}`;
-    const { error } = await supabaseClient.storage.from("chat").upload(path, image, { contentType: image.type });
-    if (error) return alert("Photo non envoyée : " + error.message);
-    await deliver({ content: "📷 Photo", image_path: path });
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter") submit();
   });
   await loadChat(other);
 }
@@ -2834,29 +2760,12 @@ panelBody.addEventListener("click", async event => {
   const chat = event.target.closest("[data-chat]");
   if (chat) return openChat(chat.dataset.chat);
 
-  // Toucher un message : épingler ou supprimer (une photo s'ouvre en grand)
   const message = event.target.closest("[data-message]");
-  if (!message) return;
-  const bar = panelBody.querySelector("#chatActions");
-  const other = panelBody.querySelector("#chatLog").dataset.with;
-  const { message: id, pinned } = message.dataset;
-  const add = (label, run) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = label;
-    button.onclick = async () => {
-      bar.hidden = true;
-      const { error } = (await run?.()) || {};
-      if (error) return alert("Action impossible : " + error.message);
-      if (run) await loadChat(other);
-    };
-    bar.append(button);
-  };
-  bar.textContent = "";
-  add(pinned ? "📌 Désépingler" : "📌 Épingler", () => supabaseClient.rpc("pin_message", { message_id: id, value: !pinned }));
-  if (message.closest(".own")) add("🗑️ Supprimer", () => supabaseClient.from("messages").delete().eq("id", id));
-  add("Annuler");
-  bar.hidden = false;
+  if (message && confirm("Supprimer ce message ?")) {
+    const { error } = await supabaseClient.from("messages").delete().eq("id", message.dataset.message);
+    if (error) return alert("Suppression impossible : " + error.message);
+    await loadChat(panelBody.querySelector("#chatLog").dataset.with);
+  }
 });
 
 // Bouton « Message » sur le profil d'un ami
@@ -2940,7 +2849,7 @@ function categories() {
     ]],
     ["Affichage et langue", [
       ["🌓", read("dl_light", false) ? "Mode nuit" : "Mode clair", () => toggle("dl_light")],
-      ["🔠", "Taille du texte", openTextSize],
+      ["🔠", read("dl_big", false) ? "Texte normal" : "Texte plus grand", () => toggle("dl_big")],
       ["📶", read("dl_saver", false) ? "Désactiver l'économie de données" : "Économie de données", () => toggle("dl_saver")],
       ["🌍", "Langue", openLanguages]
     ]],
@@ -2958,50 +2867,9 @@ function categories() {
   return groups;
 }
 
-const LINE_ICONS = {
-  "📷": "M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z",
-  "🔑": "M14 4a6 6 0 1 1-5.500 8.500L3 18v3h4v-3h3l1.500-2M16 8h.01",
-  "✅": "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5",
-  "↗️": "M14 4l7 7-7 7v-4c-5 0-8 2-11 6 0-7 4-12 11-12z",
-  "⚙️": "M6 10h12v11H6zM8 10V7a4 4 0 0 1 8 0v3",
-  "🙈": "M3 3l18 18M10 6h2c6 0 9 6 9 6l-3 3.500M6 8c-2 2-3 4-3 4s3 6 9 6h3",
-  "★": "M6 3h12v18l-6-4-6 4z",
-  "📊": "M5 21V11M12 21V4M19 21v-7",
-  "🖼️": "M4 4h16v16H4zM4 17l5-5 4 4 3-3 4 4",
-  "⬇️": "M12 3v12m-5-5 5 5 5-5M4 20h16",
-  "🌓": "M20 15A9 9 0 1 1 9 4a7 7 0 0 0 11 11z",
-  "🔠": "M3 6h12M9 6v13M13 12h8M17 12v7",
-  "📶": "M5 20v-4M10 20v-8M15 20V8M20 20V4",
-  "🌍": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c-4 5-4 13 0 18 4-5 4-13 0-18",
-  "❓": "M9 9a3 3 0 1 1 4 3c-1 .500-1 1-1 2M12 18h.01",
-  "📜": "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4",
-  "🔒": "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",
-  "📄": "M6 3h9l4 4v14H6zM14 3v5h5",
-  "🚪": "M10 4H4v16h6M15 8l4 4-4 4M19 12H9",
-  "🛡️": "M5 21V4h12l-2 4 2 4H5"
-};
-
-let fromSettings = false;
-function backToSettings() {
-  if (fromSettings) openAllSettings();
-}
-panel.querySelector("#panelClose").addEventListener("click", () => {
-  if (!panel.classList.contains("tk")) backToSettings();
-});
-document.getElementById("closeProfileSettingsBtn")?.addEventListener("click", backToSettings);
-document.querySelector("nav")?.addEventListener("click", () => { fromSettings = false; });
-
-function openTextSize() {
-  showSheet([["petit", "Petit"], ["moyen", "Moyen"], ["grand", "Grand"]].map(([size, label]) => ({
-    label, run: () => { store("dl_size", size); applyDisplayPrefs(); if (fromSettings) openAllSettings(); }
-  })));
-}
-
 function openAllSettings() {
   if (!currentUser) return;
-  openPanel("Paramètres et confidentialité", "");
-  panel.classList.add("tk");
-  fromSettings = false;
+  openPanel("Paramètres", "");
   categories().forEach(([title, items]) => {
     const group = document.createElement("div");
     group.className = "settings-group";
@@ -3010,12 +2878,10 @@ function openAllSettings() {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "settings-action-btn";
-      button.innerHTML = `<svg viewBox="0 0 24 24"><path d="${LINE_ICONS[symbol] || "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"}"/></svg><span>${label}</span><i>›</i>`;
+      button.innerHTML = `<span>${symbol} <b style="font-weight:400">${label}</b></span><span>›</span>`;
       button.addEventListener("click", () => {
         closePanel();
-        fromSettings = symbol !== "🚪";
         run();
-        if (symbol === "🌓" || symbol === "📶") openAllSettings();
       });
       group.appendChild(button);
     });
@@ -3034,19 +2900,7 @@ const panelTheme = document.createElement("style");
 panelTheme.textContent = `
 #socialPanel .settings-group h4{color:#a5a5b0;font-size:13px}
 html.light #socialPanel .settings-group{background:#fff}
-html.light #socialPanel .settings-action-btn{color:#16161c}
-#socialPanel.tk{background:#0c0c10!important}
-#socialPanel.tk #panelTitle{flex:1;text-align:center;font-size:17px}
-#socialPanel.tk .settings-group{background:#1b1b22;border-radius:12px;padding:4px 14px;margin:8px 0}
-#socialPanel.tk .settings-group h4{margin:10px 0 2px;font-size:13px;font-weight:600}
-#socialPanel.tk .settings-action-btn{gap:14px;padding:14px 0;font-size:15px;text-align:left}
-#socialPanel.tk svg{width:21px;height:21px;flex:none;fill:none;stroke:#8e8e98;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#socialPanel.tk .settings-action-btn span{flex:1}
-#socialPanel.tk i{font-style:normal;color:#8e8e98;font-size:20px}
-html.light #socialPanel.tk{background:#f1f1f2!important}
-html.light #socialPanel.tk .settings-group{background:#fff}
-#storiesList .story-item:first-child .story-avatar{border:0!important;background:none!important}
-#storiesList .story-avatar>:not(.story-plus){width:100%!important;height:100%!important;margin:0!important;border:0!important;box-shadow:none!important;border-radius:50%;object-fit:cover}`;
+html.light #socialPanel .settings-action-btn{color:#16161c}`;
 document.head.appendChild(panelTheme);
 
 
@@ -3217,7 +3071,7 @@ addPhoto.id = "addPhotoBtn";
 addPhoto.className = "settings-action-btn";
 addPhoto.innerHTML = "<span>🖼️ Ajouter une photo</span><span>›</span>";
 addPhoto.addEventListener("click", () => photoInput?.click());
-createWindow.firstElementChild.appendChild(addPhoto);
+createWindow.firstElementChild.insertBefore(addPhoto, audienceBar);
 
 // Onglets « Photos » et « Textes »
 let profileTab = "photos";
@@ -3403,43 +3257,3 @@ layout.textContent = `
 `;
 document.head.appendChild(layout);
 renderProfilePosts();
-
-// Photos entières, agrandissement au toucher et story sans débordement
-const photoStyle = document.createElement("style");
-photoStyle.textContent = `
-#postsList .post-image,.dl-post .post-image{height:auto!important;max-height:60vh!important;object-fit:contain!important;background:rgba(127,127,127,.12);cursor:pointer}
-#storiesList .story-avatar{position:relative!important;width:46px!important;height:46px!important;min-height:0!important;padding:0!important}
-#storiesList .story-avatar>img{position:absolute!important;inset:0;width:46px!important;height:46px!important;border-radius:50%!important;object-fit:cover}
-#photoViewer{position:fixed;inset:0;z-index:99999;background:#000;display:flex;align-items:center;justify-content:center}
-#photoViewer img{max-width:100%;max-height:100%;object-fit:contain}
-#photoViewer button{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:14px;border:0;background:none;color:#fff;font-size:28px}`;
-document.head.append(photoStyle);
-
-document.addEventListener("click", event => {
-  const photo = event.target.closest?.(".post-image");
-  if (!photo) return;
-  // En économie de données, le premier toucher affiche la photo, le second l'agrandit
-  if (document.documentElement.classList.contains("saver") && !photo.classList.contains("shown")) {
-    photo.classList.add("shown");
-    return;
-  }
-  const viewer = document.createElement("div");
-  viewer.id = "photoViewer";
-  viewer.innerHTML = '<img alt="Photo publiée"><button type="button" aria-label="Fermer">✕</button>';
-  viewer.querySelector("img").src = photo.src;
-  viewer.addEventListener("click", () => viewer.remove());
-  document.body.append(viewer);
-}, true);
-
-const chatStyle = document.createElement("style");
-chatStyle.textContent = `
-.bubble-row{display:flex;margin:5px 0}.bubble-row.own{justify-content:flex-end}
-.bubble{max-width:78%;padding:8px 12px;border-radius:16px 16px 16px 4px;white-space:pre-wrap;overflow-wrap:anywhere;background:#2a2a36;color:#fff}
-.own .bubble{background:#8055ff;border-radius:16px 16px 4px 16px}
-.bubble small{display:block;font-size:10px;opacity:.75;text-align:right}.bubble small b{color:#7fe3ff}
-.bubble-row.new{animation:pop .25s ease-out}
-@keyframes pop{from{opacity:0;transform:translateY(12px) scale(.94)}}
-#chatPinned{padding:8px 12px;border-radius:10px;background:rgba(128,85,255,.18);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#emojiBar button{border:0;background:none;font-size:24px;padding:5px}
-#chatActions button{margin:6px 6px 0 0;padding:9px 13px;border:0;border-radius:18px;background:#8055ff;color:#fff}`;
-document.head.append(chatStyle);
