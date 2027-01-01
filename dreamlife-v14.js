@@ -128,6 +128,7 @@ function toPost(row, authors, userId) {
     initials: getInitials(name),
     avatar: author?.avatar_url || "",
     time: formatTime(row.created_at),
+    createdAt: row.created_at,
     text: row.content || "",
     image: row.image_url,
     likes: row.post_likes.length,
@@ -135,6 +136,31 @@ function toPost(row, authors, userId) {
     comments: row.comments.length,
     isOwn: row.user_id === userId
   };
+}
+
+// « Pour toi » : intérêts (auteurs et mots aimés), popularité, fraîcheur, déjà vu
+const feedScores = new Map();
+function scorePosts(list) {
+  let seen = {};
+  try { seen = JSON.parse(localStorage.getItem("dl_seen")) || {}; } catch (e) {}
+  const words = post => new Set(post.text.toLowerCase().match(/#?\p{L}{4,}/gu) || []);
+  const authors = {}, topics = {};
+  list.filter(p => p.liked && !p.isOwn).forEach(p => {
+    authors[p.authorId] = (authors[p.authorId] || 0) + 1;
+    words(p).forEach(w => { topics[w] = (topics[w] || 0) + 1; });
+  });
+  const added = list.filter(p => !feedScores.has(p.id));
+  added.forEach(p => {
+    const hours = Math.max(0, (Date.now() - new Date(p.createdAt)) / 36e5);
+    const interest = Math.min(authors[p.authorId] || 0, 5)
+      + Math.min([...words(p)].reduce((n, w) => n + (topics[w] || 0), 0), 5);
+    const popularity = Math.log2(1 + p.likes + 2 * p.comments);
+    feedScores.set(p.id, (1 + interest + popularity) / Math.pow(2 + hours / 12, 0.8)
+      / (1 + 0.3 * (seen[p.id] || 0)) * (0.85 + 0.3 * Math.random()));
+  });
+  [...added].sort((a, b) => feedScores.get(b.id) - feedScores.get(a.id)).slice(0, 5)
+    .forEach(p => { seen[p.id] = (seen[p.id] || 0) + 1; });
+  try { localStorage.setItem("dl_seen", JSON.stringify(seen)); } catch (e) {}
 }
 
 async function loadPosts() {
@@ -154,6 +180,7 @@ async function loadPosts() {
     if (currentUser?.id !== userId) return;
 
     posts = data.map(row => toPost(row, authors, userId));
+    scorePosts(posts);
     feedMessage = "Aucune publication pour le moment. Sois le premier à publier !";
   } catch (error) {
     console.error(error);
@@ -266,7 +293,8 @@ const hiddenIds = () => currentUser ? read("dl_hidden_" + currentUser.id, []) : 
 function renderPosts() {
   if (postsList) {
     const hidden = hiddenIds();
-    const visible = posts.filter(post => !hidden.includes(post.id));
+    const visible = posts.filter(post => !hidden.includes(post.id))
+      .sort((a, b) => (feedScores.get(b.id) ?? Infinity) - (feedScores.get(a.id) ?? Infinity));
     postsList.innerHTML = visible.length
       ? visible.map(createPostHTML).join("")
       : `<p style="text-align:center;color:#a5a5b0;padding:25px;">${feedMessage}</p>`;
