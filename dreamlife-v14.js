@@ -3352,3 +3352,30 @@ layout.textContent = `
 `;
 document.head.appendChild(layout);
 renderProfilePosts();
+
+// Photos entières, agrandissement au toucher et story sans débordement
+const photoStyle = document.createElement("style");
+photoStyle.textContent = `
+#postsList .post-image,.dl-post .post-image{height:auto!important;max-height:60vh!important;object-fit:contain!important;background:rgba(127,127,127,.12);cursor:pointer}
+#storiesList .story-avatar{position:relative!important;width:46px!important;height:46px!important;min-height:0!important;padding:0!important}
+#storiesList .story-avatar>img{position:absolute!important;inset:0;width:46px!important;height:46px!important;border-radius:50%!important;object-fit:cover}
+#photoViewer{position:fixed;inset:0;z-index:99999;background:#000;display:flex;align-items:center;justify-content:center}
+#photoViewer img{max-width:100%;max-height:100%;object-fit:contain}
+#photoViewer button{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:14px;border:0;background:none;color:#fff;font-size:28px}`;
+document.head.append(photoStyle);
+
+document.addEventListener("click", event => {
+  const photo = event.target.closest?.(".post-image");
+  if (!photo) return;
+  // En économie de données, le premier toucher affiche la photo, le second l'agrandit
+  if (document.documentElement.classList.contains("saver") && !photo.classList.contains("shown")) {
+    photo.classList.add("shown");
+    return;
+  }
+  const viewer = document.createElement("div");
+  viewer.id = "photoViewer";
+  viewer.innerHTML = '<img alt="Photo publiée"><button type="button" aria-label="Fermer">✕</button>';
+  viewer.querySelector("img").src = photo.src;
+  viewer.addEventListener("click", () => viewer.remove());
+  document.body.append(viewer);
+}, true);
