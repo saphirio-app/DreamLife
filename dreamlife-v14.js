@@ -3888,3 +3888,42 @@ document.getElementById("consentBox")?.addEventListener("click", event => {
   panel.style.zIndex = "100000";
 });
 panel.querySelector("#panelClose").addEventListener("click", () => { panel.style.zIndex = ""; });
+
+// ===== Navigation : la barre du bas reste utilisable sur toutes les pages =====
+const bottomNav = document.querySelector("nav.bottom-nav");
+const navStyle = document.createElement("style");
+navStyle.textContent = `#createWindow{bottom:var(--nav-h,0px)!important}#socialPanel:not(:has(#chatLog)){bottom:var(--nav-h,0px)!important;height:auto!important}`;
+document.head.append(navStyle);
+new ResizeObserver(() => document.documentElement.style.setProperty("--nav-h", bottomNav.offsetHeight + "px"))
+  .observe(bottomNav);
+// Avant d'ouvrir un onglet, on ferme la page affichée
+bottomNav.addEventListener("click", () => { closePanel(); closeCreate(); }, true);
+
+// ===== Paramètres : flèche de retour, et on y revient après chaque choix =====
+const panelClose = panel.querySelector("#panelClose");
+const panelBack = document.createElement("button");
+panelBack.type = "button";
+panelBack.id = "panelBack";
+panelBack.textContent = "‹";
+panelBack.setAttribute("aria-label", "Retour aux paramètres");
+panelBack.style.cssText = "border:0;background:none;color:inherit;font-size:32px;line-height:1;padding:0 12px 4px 0";
+panelBack.hidden = true;
+panel.querySelector("#panelTitle").before(panelBack);
+panelBack.addEventListener("click", () => openAllSettings());
+
+// Quitter volontairement les paramètres (barre du bas ou ✕ de la page principale)
+const leaveSettings = () => { fromSettings = false; };
+bottomNav.addEventListener("click", leaveSettings, true);
+window.addEventListener("click", event => {
+  if (panelClose.contains(event.target) && panel.classList.contains("tk")) leaveSettings();
+}, true);
+
+const settingsWindows = [panel, verificationModal, settingsModal, sheet].filter(Boolean);
+const isOpen = element => !element.hidden && getComputedStyle(element).display !== "none";
+const watchSettings = new MutationObserver(() => {
+  panelBack.hidden = !fromSettings || panel.classList.contains("tk");
+  if (fromSettings && !settingsWindows.some(isOpen)) openAllSettings();
+});
+settingsWindows.forEach(element =>
+  watchSettings.observe(element, { attributes: true, attributeFilter: ["hidden", "class", "style"] }));
+watchSettings.observe(panelBody, { childList: true });
