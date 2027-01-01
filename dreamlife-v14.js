@@ -2755,7 +2755,8 @@ async function loadChat(other) {
   if (signature === chatShown && log.childElementCount) return;
   chatShown = signature;
 
-  const missing = data.map(r => r.image_path).filter(p => p && !chatUrls.has(p));
+  await decryptRows(other, data);
+  const missing = data.map(r => r.image_path).filter(p => p && !p.endsWith(".enc") && !chatUrls.has(p));
   if (missing.length) {
     const { data: links } = await supabaseClient.storage.from("chat").createSignedUrls(missing, 86400);
     links?.forEach(l => l.signedUrl && chatUrls.set(l.path, l.signedUrl));
@@ -2774,7 +2775,7 @@ async function loadChat(other) {
       : "";
     return `<div class="bubble-row${own ? " own" : ""}${known.size && !known.has(String(row.id)) ? " new" : ""}">
       <div class="bubble" data-message="${row.id}" data-pinned="${row.pinned ? 1 : ""}" data-text="${escapeHTML(row.content)}">${quote}${body}
-      <small>${row.pinned ? "📌 " : ""}${formatTime(row.created_at)}${own ? (row.is_read ? " <b>✓✓</b>" : " ✓") : ""}</small></div></div>`;
+      <small>${row.encrypted ? "🔒 " : ""}${row.pinned ? "📌 " : ""}${formatTime(row.created_at)}${own ? (row.is_read ? " <b>✓✓</b>" : " ✓") : ""}</small></div></div>`;
   }).join("") : note("Dis bonjour 👋");
 
   const pinned = data.find(r => r.pinned);
@@ -2790,6 +2791,8 @@ async function loadChat(other) {
 }
 
 async function openChat(other) {
+  const ready = await prepareKey(other);
+  if (ready === false) return;
   const people = await fetchProfiles([other]);
   const person = people.get(other);
   const round = "border:0;background:none;font-size:22px;padding:6px";
@@ -2802,7 +2805,7 @@ async function openChat(other) {
     <div id="emojiBar" hidden>${"😀 😂 🥰 😍 😎 😭 😅 🙏 👍 👏 🔥 ❤️ 🎉 😡 🤔 😴".split(" ").map(e => `<button type="button">${e}</button>`).join("")}</div>
     <div class="chat-bar" style="display:flex;gap:4px;align-items:center;margin-top:8px">
       <button type="button" id="emojiBtn" aria-label="Emojis" style="${round}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14q4 4 8 0M9 9h.01M15 9h.01"/></svg></button>
-      <input id="chatInput" maxlength="1000" placeholder="Message" style="flex:1;min-width:0;padding:12px;border-radius:22px;border:1px solid #555">
+      <input id="chatInput" maxlength="500" placeholder="Message" style="flex:1;min-width:0;padding:12px;border-radius:22px;border:1px solid #555">
       <label aria-label="Envoyer une photo" style="${round}"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg><input type="file" id="chatPhoto" accept="image/*" hidden></label>
       <button id="chatSend" aria-label="Envoyer"><svg viewBox="0 0 24 24"><path d="M4 4l17 8-17 8 3-8zM7 12h6"/></svg></button>
     </div>`);
@@ -2813,6 +2816,11 @@ async function openChat(other) {
   const send = panelBody.querySelector("#chatSend");
   const emojis = panelBody.querySelector("#emojiBar");
   const deliver = async extra => {
+    if (!sharedKeys.has(other)) {
+      alert("Ton ami doit d'abord ouvrir une discussion pour activer le chiffrement.");
+      return false;
+    }
+    extra.content = await encryptText(other, extra.content);
     const { error } = await supabaseClient.from("messages")
       .insert({ user_id: currentUser.id, recipient_id: other, ...extra, ...(replyTo && { reply_to: replyTo }) });
     if (error) alert("Envoi impossible. Vous devez être abonnés l'un à l'autre. (" + error.message + ")");
@@ -2861,8 +2869,10 @@ async function openChat(other) {
     event.target.value = "";
     if (!file || !file.type.startsWith("image/")) return;
     const image = await compressImage(file);
-    const path = `${currentUser.id}/${other}/${Date.now()}`;
-    const { error } = await supabaseClient.storage.from("chat").upload(path, image, { contentType: image.type });
+    const path = `${currentUser.id}/${other}/${Date.now()}.enc`;
+    if (!sharedKeys.has(other)) return deliver({ content: "" });
+    const box = await seal(sharedKeys.get(other), await image.arrayBuffer(), `${currentUser.id}>${other}`);
+    const { error } = await supabaseClient.storage.from("chat").upload(path, new Blob([box.iv, box.data]), { contentType: "application/octet-stream" });
     if (error) return alert("Photo non envoyée : " + error.message);
     await deliver({ content: "📷 Photo", image_path: path });
   });
@@ -3601,3 +3611,114 @@ categories = () => [...baseCategories(), ["Sécurité", [
   ["❓", "Signaler un problème", openProblem],
   ["🚪", "Supprimer mon compte", deleteAccount]
 ]]];
+
+// ===== Chiffrement de bout en bout du chat (ECDH P-256 + AES-GCM) =====
+const E2E = "e2e1:";
+const sharedKeys = new Map();
+const utf8 = text => new TextEncoder().encode(text);
+const toB64 = buffer => { let s = ""; new Uint8Array(buffer).forEach(b => { s += String.fromCharCode(b); }); return btoa(s); };
+const fromB64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+const curve = { name: "ECDH", namedCurve: "P-256" };
+
+async function seal(key, bytes, context) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: utf8(context) }, key, bytes);
+  return { iv, data };
+}
+const unseal = (key, iv, data, context) =>
+  crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: utf8(context) }, key, data);
+
+async function codeKey(code, salt) {
+  const base = await crypto.subtle.importKey("raw", utf8(code.toUpperCase().replace(/[^A-Z0-9]/g, "")), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 310000, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+
+async function myKeys() {
+  const uid = currentUser.id;
+  const local = read("dl_e2e_" + uid, null);
+  const mine = await supabaseClient.from("chat_public_keys").select("public_key").eq("user_id", uid).maybeSingle();
+  if (mine.error) { alert("Chiffrement indisponible : " + mine.error.message); return null; }
+  if (mine.data && local?.pub.x === mine.data.public_key.x) return local;
+
+  if (mine.data) {
+    const backup = await supabaseClient.from("chat_key_backups").select("*").eq("user_id", uid).maybeSingle();
+    if (backup.error) { alert("Chiffrement indisponible : " + backup.error.message); return null; }
+    if (backup.data) {
+      const code = prompt("Entre ton code de récupération pour lire tes messages.");
+      if (code) {
+        try {
+          const key = await codeKey(code, fromB64(backup.data.salt));
+          const plain = await unseal(key, fromB64(backup.data.iv), fromB64(backup.data.secret), uid);
+          const keys = { priv: JSON.parse(new TextDecoder().decode(plain)), pub: mine.data.public_key };
+          store("dl_e2e_" + uid, keys);
+          return keys;
+        } catch (e) { alert("Code incorrect."); return null; }
+      }
+    }
+    if (prompt("Code perdu ? Écris NOUVEAU pour créer une nouvelle clé. Tes anciens messages chiffrés seront perdus.") !== "NOUVEAU") return null;
+  }
+
+  const pair = await crypto.subtle.generateKey(curve, true, ["deriveKey"]);
+  const priv = await crypto.subtle.exportKey("jwk", pair.privateKey);
+  const pub = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const code = [...crypto.getRandomValues(new Uint8Array(20))]
+    .map((n, i) => (i && i % 5 === 0 ? "-" : "") + alphabet[n % 32]).join("");
+  prompt("Ton code de récupération. Copie-le et garde-le en lieu sûr : il ne sera plus affiché.", code);
+  if (!confirm("As-tu bien enregistré ton code ?")) return null;
+
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const box = await seal(await codeKey(code, salt), utf8(JSON.stringify(priv)), uid);
+  const saved = await supabaseClient.from("chat_key_backups")
+    .upsert({ user_id: uid, salt: toB64(salt), iv: toB64(box.iv), secret: toB64(box.data) });
+  const published = saved.error ? saved : await supabaseClient.from("chat_public_keys").upsert({ user_id: uid, public_key: pub });
+  if (published.error) { alert("Clé non enregistrée : " + published.error.message); return null; }
+  const keys = { priv, pub };
+  store("dl_e2e_" + uid, keys);
+  return keys;
+}
+
+// false : ma clé n'est pas prête ; null : le correspondant n'a pas encore activé le chiffrement
+async function prepareKey(other) {
+  sharedKeys.delete(other);
+  const keys = await myKeys();
+  if (!keys) return false;
+  const { data, error } = await supabaseClient.from("chat_public_keys").select("public_key").eq("user_id", other).maybeSingle();
+  if (error || !data) return null;
+  const seenName = `dl_peer_${currentUser.id}_${other}`;
+  const seen = read(seenName, null);
+  if (seen && seen !== data.public_key.x) alert("La clé de sécurité de ce contact a changé. Vérifie auprès de lui avant d'écrire quelque chose de sensible.");
+  store(seenName, data.public_key.x);
+  const priv = await crypto.subtle.importKey("jwk", keys.priv, curve, false, ["deriveKey"]);
+  const pub = await crypto.subtle.importKey("jwk", data.public_key, curve, false, []);
+  sharedKeys.set(other, await crypto.subtle.deriveKey({ name: "ECDH", public: pub }, priv,
+    { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]));
+  return true;
+}
+
+async function encryptText(other, text) {
+  const box = await seal(sharedKeys.get(other), utf8(text), `${currentUser.id}>${other}`);
+  return E2E + toB64(box.iv) + ":" + toB64(box.data);
+}
+
+async function decryptRows(other, rows) {
+  const key = sharedKeys.get(other);
+  for (const row of rows) {
+    if (!row.content.startsWith(E2E)) continue;
+    const context = `${row.user_id}>${row.recipient_id}`;
+    row.encrypted = true;
+    try {
+      const [, iv, data] = row.content.split(":");
+      row.content = new TextDecoder().decode(await unseal(key, fromB64(iv), fromB64(data), context));
+      if (row.image_path && !chatUrls.has(row.image_path)) {
+        const file = await supabaseClient.storage.from("chat").download(row.image_path);
+        const bytes = new Uint8Array(await file.data.arrayBuffer());
+        const plain = await unseal(key, bytes.slice(0, 12), bytes.slice(12), context);
+        chatUrls.set(row.image_path, URL.createObjectURL(new Blob([plain], { type: "image/jpeg" })));
+      }
+    } catch (e) {
+      row.content = "🔒 Message illisible";
+    }
+  }
+}
